@@ -379,6 +379,7 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
             Descripcion = regla.Descripcion,
             Estado = EstadoEntradaAgenda.Pendiente,
             Prioridad = regla.PrioridadGenerada,
+            Clase = ClaseEntradaAgenda.Vencimiento,
             FechaInicio = fechaCalculada,
             HoraInicio = regla.HoraSugerida,
             FechaVencimiento = fechaCalculada,

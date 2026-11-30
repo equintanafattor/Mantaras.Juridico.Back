@@ -15,6 +15,23 @@ public interface IAgendaRepository
         CancellationToken cancellationToken = default
     );
 
+    // Solo los datos de la entrada, sin relaciones.
+    Task<EntradaAgenda?> ObtenerPorClaveIdempotenciaAsync(
+        string claveIdempotencia,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<bool> FueGeneradaPorReglaAsync(
+        long entradaAgendaId,
+        CancellationToken cancellationToken = default
+    );
+
+    // Carga los avisos de una entrada que está en seguimiento.
+    Task CargarRecordatoriosAsync(
+        EntradaAgenda entrada,
+        CancellationToken cancellationToken = default
+    );
+
     Task<TipoEntradaAgenda?> ObtenerTipoPorIdAsync(
         long tipoEntradaAgendaId,
         CancellationToken cancellationToken = default

@@ -26,6 +26,19 @@ public sealed class EntradaAgendaConfiguration
                     "CK_EntradasAgenda_HoraVencimiento",
                     "\"HoraVencimiento\" IS NULL OR \"FechaVencimiento\" IS NOT NULL"
                 );
+                tableBuilder.HasCheckConstraint(
+                    "CK_EntradasAgenda_SinFecha",
+                    "\"FechaInicio\" IS NOT NULL OR num_nonnulls(\"HoraInicio\", \"FechaFin\", \"HoraFin\", "
+                    + "\"FechaVencimiento\", \"HoraVencimiento\", \"RecurrenciaAgendaId\") = 0"
+                );
+                tableBuilder.HasCheckConstraint(
+                    "CK_EntradasAgenda_Clase",
+                    "\"Clase\" IS NULL OR \"Clase\" IN (1, 2, 3)"
+                );
+                tableBuilder.HasCheckConstraint(
+                    "CK_EntradasAgenda_Idempotencia",
+                    "num_nonnulls(\"ClaveIdempotencia\", \"HuellaIdempotencia\") IN (0, 2)"
+                );
             }
         );
 
@@ -35,7 +48,10 @@ public sealed class EntradaAgendaConfiguration
         builder.Property(x => x.Descripcion).HasMaxLength(4000);
         builder.Property(x => x.Estado).HasConversion<int>().IsRequired();
         builder.Property(x => x.Prioridad).HasConversion<int>().IsRequired();
-        builder.Property(x => x.FechaInicio).HasColumnType("date").IsRequired();
+        builder.Property(x => x.Clase).HasConversion<int?>();
+        builder.Property(x => x.ClaveIdempotencia).HasMaxLength(150);
+        builder.Property(x => x.HuellaIdempotencia).HasMaxLength(64);
+        builder.Property(x => x.FechaInicio).HasColumnType("date");
         builder.Property(x => x.HoraInicio).HasColumnType("time without time zone");
         builder.Property(x => x.FechaFin).HasColumnType("date");
         builder.Property(x => x.HoraFin).HasColumnType("time without time zone");
@@ -56,6 +72,7 @@ public sealed class EntradaAgendaConfiguration
         builder.HasIndex(x => x.TipoEntradaAgendaId);
         builder.HasIndex(x => x.RecurrenciaAgendaId);
         builder.HasIndex(x => x.Activo);
+        builder.HasIndex(x => x.ClaveIdempotencia).IsUnique();
 
         builder
             .HasOne(x => x.TipoEntrada)

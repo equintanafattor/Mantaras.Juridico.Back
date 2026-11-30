@@ -21,7 +21,13 @@ public sealed class AgendaRepository : IAgendaRepository
     {
         var tipos = await _dbContext.TiposEntradaAgenda.AsNoTracking()
             .OrderBy(x => x.Nombre)
-            .Select(x => new OpcionAgendaResponse { Id = x.TipoEntradaAgendaId, Nombre = x.Nombre, Activo = x.Activo })
+            .Select(x => new OpcionTipoEntradaAgendaResponse
+            {
+                Id = x.TipoEntradaAgendaId,
+                Nombre = x.Nombre,
+                Activo = x.Activo,
+                ClasePredeterminada = x.ClasePredeterminada,
+            })
             .ToListAsync(cancellationToken);
         var responsables = await _dbContext.Users.AsNoTracking()
             .OrderBy(x => x.Nombre).ThenBy(x => x.Id)
@@ -58,6 +64,40 @@ public sealed class AgendaRepository : IAgendaRepository
             x => x.EntradaAgendaId == entradaAgendaId,
             cancellationToken
         );
+    }
+
+    public Task<EntradaAgenda?> ObtenerPorClaveIdempotenciaAsync(
+        string claveIdempotencia,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return _dbContext.EntradasAgenda
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.ClaveIdempotencia == claveIdempotencia,
+                cancellationToken
+            );
+    }
+
+    public Task<bool> FueGeneradaPorReglaAsync(
+        long entradaAgendaId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return _dbContext.AgendaGeneracionesReglas.AnyAsync(
+            x => x.EntradaAgendaId == entradaAgendaId,
+            cancellationToken
+        );
+    }
+
+    public Task CargarRecordatoriosAsync(
+        EntradaAgenda entrada,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return _dbContext.Entry(entrada)
+            .Collection(x => x.Recordatorios)
+            .LoadAsync(cancellationToken);
     }
 
     public Task<TipoEntradaAgenda?> ObtenerTipoPorIdAsync(
@@ -136,6 +176,8 @@ public sealed class AgendaRepository : IAgendaRepository
                 .ThenInclude(x => x.Expediente)
             .Include(x => x.Responsables);
 
+        // PostgreSQL ordena los null al final en orden ascendente: las entradas sin fecha
+        // quedan últimas en ambos casos.
         var ordenada = filtro.Orden == OrdenAgenda.Referencia
             ? query
                 .OrderBy(x => x.FechaVencimiento ?? x.FechaFin ?? x.FechaInicio)
@@ -396,6 +438,7 @@ public sealed class AgendaRepository : IAgendaRepository
         var expedienteId = filtro.ExpedienteId;
         var busqueda = filtro.Busqueda;
         var incluirVencimientos = filtro.IncluirVencimientos;
+        var incluirSinFecha = filtro.IncluirSinFecha;
         var soloActivos = filtro.SoloActivos;
 
         var query = _dbContext.EntradasAgenda.AsQueryable();
@@ -408,7 +451,8 @@ public sealed class AgendaRepository : IAgendaRepository
         if (incluirVencimientos)
         {
             query = query.Where(x =>
-                ((!desde.HasValue || (x.FechaFin ?? x.FechaInicio) >= desde.Value)
+                (incluirSinFecha && x.FechaInicio == null)
+                || ((!desde.HasValue || (x.FechaFin ?? x.FechaInicio) >= desde.Value)
                     && (!hasta.HasValue || x.FechaInicio <= hasta.Value))
                 || (x.FechaVencimiento.HasValue
                     && (!desde.HasValue || x.FechaVencimiento.Value >= desde.Value)
@@ -419,12 +463,18 @@ public sealed class AgendaRepository : IAgendaRepository
         {
             if (desde.HasValue)
             {
-                query = query.Where(x => (x.FechaFin ?? x.FechaInicio) >= desde.Value);
+                query = query.Where(x =>
+                    (incluirSinFecha && x.FechaInicio == null)
+                    || (x.FechaFin ?? x.FechaInicio) >= desde.Value
+                );
             }
 
             if (hasta.HasValue)
             {
-                query = query.Where(x => x.FechaInicio <= hasta.Value);
+                query = query.Where(x =>
+                    (incluirSinFecha && x.FechaInicio == null)
+                    || x.FechaInicio <= hasta.Value
+                );
             }
         }
 

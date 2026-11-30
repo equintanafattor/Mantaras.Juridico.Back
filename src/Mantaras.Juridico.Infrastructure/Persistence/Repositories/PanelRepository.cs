@@ -84,11 +84,12 @@ public sealed class PanelRepository : IPanelRepository
         CancellationToken cancellationToken = default
     )
     {
-        // Criterio de CriteriosAgenda. Las cuatro métricas separan todas las entradas abiertas:
+        // Criterio de CriteriosAgenda. Las cuatro métricas separan todas las entradas abiertas con fecha:
         // - Vencidos: con vencimiento anterior a hoy.
         // - Atrasados: sin vencimiento y con (FechaFin ?? FechaInicio) anterior a hoy.
         // - Hoy: vencen hoy, o sin vencimiento ocurren hoy (incluye eventos de varios días en curso).
         // - Próximos: vencen o empiezan después de hoy.
+        // Las entradas sin fecha no suman en ninguna ni aparecen en ElementosProximos.
         var entradasActivas = _dbContext
             .EntradasAgenda.AsNoTracking()
             .Where(x => x.Activo)
@@ -126,7 +127,7 @@ public sealed class PanelRepository : IPanelRepository
                 TipoEntradaColor = x.TipoEntrada.Color,
                 Estado = x.Estado,
                 Prioridad = x.Prioridad,
-                FechaReferencia = x.FechaVencimiento ?? x.FechaInicio,
+                FechaReferencia = (x.FechaVencimiento ?? x.FechaInicio)!.Value,
                 HoraReferencia = x.FechaVencimiento.HasValue
                     ? x.HoraVencimiento
                     : x.HoraInicio,

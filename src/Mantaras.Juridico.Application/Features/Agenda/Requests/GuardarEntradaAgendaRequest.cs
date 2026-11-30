@@ -12,7 +12,11 @@ public sealed class GuardarEntradaAgendaRequest
 
     public PrioridadAgenda Prioridad { get; set; } = PrioridadAgenda.Normal;
 
-    public DateOnly FechaInicio { get; set; }
+    // Null conserva la clase actual al editar; en un alta la deja sin informar.
+    public ClaseEntradaAgenda? Clase { get; set; }
+
+    // Null: entrada sin fecha. Requiere Agenda:PermitirSinFecha (ver el validador).
+    public DateOnly? FechaInicio { get; set; }
 
     public TimeOnly? HoraInicio { get; set; }
 
@@ -34,6 +38,9 @@ public sealed class GuardarEntradaAgendaRequest
 
     // Sólo se permite al crear. La primera ocurrencia es la entrada solicitada.
     public RecurrenciaEntradaRequest? Recurrencia { get; set; }
+
+    // Sólo se usa al crear. Repetir la clave con los mismos datos devuelve la entrada ya creada.
+    public string? ClaveIdempotencia { get; set; }
 }
 
 public sealed class RecurrenciaEntradaRequest

@@ -1,3 +1,4 @@
+using Mantaras.Juridico.Application.Common.Exceptions;
 using Mantaras.Juridico.Application.Common.Interfaces;
 using Mantaras.Juridico.Application.Common.Pagination;
 using Mantaras.Juridico.Application.Common.Results;
@@ -12,19 +13,24 @@ public sealed class AgendaService : IAgendaService
 {
     private readonly IAgendaRepository _agendaRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly AgendaOptions _options;
 
     public AgendaService(
         IAgendaRepository agendaRepository,
-        ICurrentUserService currentUser
+        ICurrentUserService currentUser,
+        AgendaOptions options
     )
     {
         _agendaRepository = agendaRepository;
         _currentUser = currentUser;
+        _options = options;
     }
 
-    public Task<OpcionesAgendaResponse> ObtenerOpcionesAsync(CancellationToken cancellationToken = default)
+    public async Task<OpcionesAgendaResponse> ObtenerOpcionesAsync(CancellationToken cancellationToken = default)
     {
-        return _agendaRepository.ObtenerOpcionesAsync(cancellationToken);
+        var opciones = await _agendaRepository.ObtenerOpcionesAsync(cancellationToken);
+        opciones.PermiteSinFecha = _options.PermitirSinFecha;
+        return opciones;
     }
 
     public async Task<Result<EntradaAgendaResponse>> CrearAsync(
@@ -32,6 +38,46 @@ public sealed class AgendaService : IAgendaService
         CancellationToken cancellationToken = default
     )
     {
+        try
+        {
+            return await CrearUnaVezAsync(request, cancellationToken);
+        }
+        catch (RegistroConcurrenteException) when (request.ClaveIdempotencia is not null)
+        {
+            // Otra solicitud con la misma clave se guardó primero: se descarta
+            // lo pendiente y se reintenta, que compara los datos con los de esa entrada.
+            _agendaRepository.DescartarCambios();
+            return await CrearUnaVezAsync(request, cancellationToken);
+        }
+    }
+
+    private async Task<Result<EntradaAgendaResponse>> CrearUnaVezAsync(
+        GuardarEntradaAgendaRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var clave = request.ClaveIdempotencia?.Trim();
+        var huella = clave is null ? null : HuellaAltaAgenda.Calcular(request);
+
+        // Antes de validar referencias: el reintento tiene que devolver la entrada
+        // aunque, por ejemplo, se haya dado de baja su cliente después del alta.
+        if (clave is not null)
+        {
+            var existente = await _agendaRepository.ObtenerPorClaveIdempotenciaAsync(
+                clave,
+                cancellationToken
+            );
+
+            if (existente is not null)
+            {
+                return existente.HuellaIdempotencia == huella
+                    ? await ResponderAsync(existente.EntradaAgendaId, cancellationToken)
+                    : Result<EntradaAgendaResponse>.Failure(
+                        AgendaErrors.ClaveIdempotenciaConOtrosDatos
+                    );
+            }
+        }
+
         var validacion = await ValidarReferenciasAsync(
             request,
             cancellationToken
@@ -50,12 +96,15 @@ public sealed class AgendaService : IAgendaService
             Titulo = request.Titulo.Trim(),
             Descripcion = NormalizarOpcional(request.Descripcion),
             Prioridad = request.Prioridad,
+            Clase = request.Clase,
             FechaInicio = request.FechaInicio,
             HoraInicio = request.HoraInicio,
             FechaFin = request.FechaFin,
             HoraFin = request.HoraFin,
             FechaVencimiento = request.FechaVencimiento,
             HoraVencimiento = request.HoraVencimiento,
+            ClaveIdempotencia = clave,
+            HuellaIdempotencia = huella,
             ZonaHoraria = EntradaAgenda.ZonaHorariaPredeterminada,
             FechaCreacion = ahora,
             UsuarioCreacion = _currentUser.Usuario,
@@ -72,12 +121,14 @@ public sealed class AgendaService : IAgendaService
 
         if (request.Recurrencia is { } repeticion)
         {
-            var fechas = GenerarFechas(request.FechaInicio, repeticion);
+            // El validador exige la fecha de inicio cuando hay recurrencia.
+            var inicio = request.FechaInicio!.Value;
+            var fechas = GenerarFechas(inicio, repeticion);
             var serie = new RecurrenciaAgenda
             {
                 Frecuencia = repeticion.Frecuencia,
                 Intervalo = repeticion.Intervalo,
-                FechaInicio = request.FechaInicio,
+                FechaInicio = inicio,
                 FechaFin = fechas[^1],
                 MaximoOcurrencias = fechas.Count,
                 OcurrenciasGeneradas = fechas.Count,
@@ -89,7 +140,7 @@ public sealed class AgendaService : IAgendaService
             entrada.Recurrencia = serie;
             for (var i = 1; i < fechas.Count; i++)
             {
-                var desplazamiento = fechas[i].DayNumber - request.FechaInicio.DayNumber;
+                var desplazamiento = fechas[i].DayNumber - inicio.DayNumber;
                 var ocurrencia = new EntradaAgenda
                 {
                     Recurrencia = serie,
@@ -98,6 +149,7 @@ public sealed class AgendaService : IAgendaService
                     Titulo = entrada.Titulo,
                     Descripcion = entrada.Descripcion,
                     Prioridad = entrada.Prioridad,
+                    Clase = entrada.Clase,
                     FechaInicio = fechas[i],
                     HoraInicio = entrada.HoraInicio,
                     FechaFin = entrada.FechaFin?.AddDays(desplazamiento),
@@ -182,25 +234,85 @@ public sealed class AgendaService : IAgendaService
             return Result<EntradaAgendaResponse>.Failure(validacion.Errors);
         }
 
+        if (
+            !request.FechaInicio.HasValue
+            && (
+                entrada.RecurrenciaAgendaId.HasValue
+                || await _agendaRepository.FueGeneradaPorReglaAsync(
+                    entradaAgendaId,
+                    cancellationToken
+                )
+            )
+        )
+        {
+            return Result<EntradaAgendaResponse>.Failure(AgendaErrors.SinFechaNoPermitida);
+        }
+
+        var ahora = DateTime.UtcNow;
+        var teniaFecha = entrada.FechaInicio.HasValue;
+
         entrada.TipoEntradaAgendaId = request.TipoEntradaAgendaId;
         entrada.TipoEntrada = validacion.Value!;
         entrada.Titulo = request.Titulo.Trim();
         entrada.Descripcion = NormalizarOpcional(request.Descripcion);
         entrada.Prioridad = request.Prioridad;
+        entrada.Clase = request.Clase ?? entrada.Clase;
         entrada.FechaInicio = request.FechaInicio;
         entrada.HoraInicio = request.HoraInicio;
         entrada.FechaFin = request.FechaFin;
         entrada.HoraFin = request.HoraFin;
         entrada.FechaVencimiento = request.FechaVencimiento;
         entrada.HoraVencimiento = request.HoraVencimiento;
-        entrada.FechaModificacion = DateTime.UtcNow;
+        entrada.FechaModificacion = ahora;
         entrada.UsuarioModificacion = _currentUser.Usuario;
 
         ReemplazarRelaciones(entrada, request);
 
+        if (teniaFecha != entrada.FechaInicio.HasValue)
+        {
+            await AjustarAvisosPorCambioDeFechaAsync(
+                entrada,
+                validacion.Value!,
+                ahora,
+                cancellationToken
+            );
+        }
+
         await _agendaRepository.GuardarCambiosAsync(cancellationToken);
 
         return await ResponderAsync(entrada.EntradaAgendaId, cancellationToken);
+    }
+
+    // Una edición común no toca los avisos. Estos son los dos únicos casos que sí:
+    // - Se asigna la primera fecha: se crean los avisos de la categoría, como en el alta.
+    // - Se quita la fecha: se dan de baja los avisos sin atender, incluidos los agregados a
+    //   mano, porque todos se calcularon desde una fecha que ya no existe.
+    private async Task AjustarAvisosPorCambioDeFechaAsync(
+        EntradaAgenda entrada,
+        TipoEntradaAgenda tipo,
+        DateTime ahora,
+        CancellationToken cancellationToken
+    )
+    {
+        await _agendaRepository.CargarRecordatoriosAsync(entrada, cancellationToken);
+
+        if (entrada.FechaInicio.HasValue)
+        {
+            RecordatoriosAgendaFactory.AgregarPredeterminadosDeTipo(
+                entrada,
+                tipo.RecordatoriosPredeterminados,
+                ahora,
+                _currentUser.Usuario
+            );
+            return;
+        }
+
+        foreach (var aviso in entrada.Recordatorios.Where(x => x.Activo && !x.Atendido))
+        {
+            aviso.Activo = false;
+            aviso.FechaModificacion = ahora;
+            aviso.UsuarioModificacion = _currentUser.Usuario;
+        }
     }
 
     public async Task<PagedResponse<EntradaAgendaListadoResponse>> BuscarAsync(

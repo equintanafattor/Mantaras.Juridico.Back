@@ -20,6 +20,9 @@ public class GuardarTipoEntradaAgendaRequestValidator : AbstractValidator<Guarda
         RuleFor(x => x.Color)
             .Must(EsColorValido)
             .WithMessage("Usá un color hexadecimal de seis dígitos (#2563EB) o blue, red, purple, yellow, green, orange, pink o gray.");
+        RuleFor(x => x.ClasePredeterminada)
+            .IsInEnum()
+            .WithMessage("La clase predeterminada informada no es válida.");
     }
 
     private static bool EsColorValido(string? color)

@@ -1,4 +1,5 @@
 using Mantaras.Juridico.Application.Common.Interfaces;
+using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Agenda.Requests;
 using Mantaras.Juridico.Application.Features.Agenda.Responses;
 using Mantaras.Juridico.Application.Features.Agenda.Services;
@@ -52,7 +53,7 @@ public sealed class OrigenAvisosTests : IAsyncLifetime
 
         var usuario = new UsuarioFalso();
         var agendaRepo = new AgendaRepository(_db);
-        _agenda = new AgendaService(agendaRepo, usuario);
+        _agenda = new AgendaService(agendaRepo, usuario, new AgendaOptions());
         _recordatorios = new RecordatoriosAgendaService(agendaRepo, new RecordatoriosAgendaRepository(_db), usuario);
         _reglas = new ReglasVencimientoService(agendaRepo, usuario);
         _expedientes = new ExpedientesService(

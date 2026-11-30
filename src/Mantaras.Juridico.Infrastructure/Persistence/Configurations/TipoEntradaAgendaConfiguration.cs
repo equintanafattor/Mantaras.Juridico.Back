@@ -9,13 +9,21 @@ public sealed class TipoEntradaAgendaConfiguration
 {
     public void Configure(EntityTypeBuilder<TipoEntradaAgenda> builder)
     {
-        builder.ToTable("TiposEntradaAgenda");
+        builder.ToTable(
+            "TiposEntradaAgenda",
+            tableBuilder =>
+                tableBuilder.HasCheckConstraint(
+                    "CK_TiposEntradaAgenda_ClasePredeterminada",
+                    "\"ClasePredeterminada\" IS NULL OR \"ClasePredeterminada\" IN (1, 2, 3)"
+                )
+        );
 
         builder.HasKey(x => x.TipoEntradaAgendaId);
         builder.Property(x => x.TipoEntradaAgendaId).ValueGeneratedOnAdd();
         builder.Property(x => x.Nombre).HasMaxLength(150).IsRequired();
         builder.Property(x => x.Descripcion).HasMaxLength(500);
         builder.Property(x => x.Color).HasMaxLength(30);
+        builder.Property(x => x.ClasePredeterminada).HasConversion<int?>();
         builder.Property(x => x.FechaCreacion).IsRequired();
         builder.Property(x => x.UsuarioCreacion).HasMaxLength(100);
         builder.Property(x => x.UsuarioModificacion).HasMaxLength(100);
@@ -24,6 +32,8 @@ public sealed class TipoEntradaAgendaConfiguration
         builder.HasIndex(x => x.Nombre).IsUnique();
         builder.HasIndex(x => x.Activo);
 
+        // La clase predeterminada no va en HasData: la migración la asigna según el nombre
+        // actual, porque estas categorías se pueden haber renombrado.
         builder.HasData(
             Crear(1, "Tarea interna", "blue"),
             Crear(2, "Vencimiento procesal", "red"),

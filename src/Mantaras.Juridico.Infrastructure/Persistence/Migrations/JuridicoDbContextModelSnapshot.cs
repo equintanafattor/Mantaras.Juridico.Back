@@ -457,6 +457,13 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("Clase")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ClaveIdempotencia")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.Property<string>("Descripcion")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
@@ -470,7 +477,7 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("FechaFin")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly>("FechaInicio")
+                    b.Property<DateOnly?>("FechaInicio")
                         .HasColumnType("date");
 
                     b.Property<DateTime?>("FechaModificacion")
@@ -487,6 +494,10 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
 
                     b.Property<TimeOnly?>("HoraVencimiento")
                         .HasColumnType("time without time zone");
+
+                    b.Property<string>("HuellaIdempotencia")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<int>("Prioridad")
                         .HasColumnType("integer");
@@ -521,6 +532,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Activo");
 
+                    b.HasIndex("ClaveIdempotencia")
+                        .IsUnique();
+
                     b.HasIndex("RecurrenciaAgendaId");
 
                     b.HasIndex("TipoEntradaAgendaId");
@@ -531,11 +545,17 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
 
                     b.ToTable("EntradasAgenda", null, t =>
                         {
+                            t.HasCheckConstraint("CK_EntradasAgenda_Clase", "\"Clase\" IS NULL OR \"Clase\" IN (1, 2, 3)");
+
                             t.HasCheckConstraint("CK_EntradasAgenda_Fechas", "\"FechaFin\" IS NULL OR \"FechaFin\" >= \"FechaInicio\"");
 
                             t.HasCheckConstraint("CK_EntradasAgenda_HoraFin", "\"HoraFin\" IS NULL OR \"FechaFin\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_EntradasAgenda_HoraVencimiento", "\"HoraVencimiento\" IS NULL OR \"FechaVencimiento\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_EntradasAgenda_Idempotencia", "num_nonnulls(\"ClaveIdempotencia\", \"HuellaIdempotencia\") IN (0, 2)");
+
+                            t.HasCheckConstraint("CK_EntradasAgenda_SinFecha", "\"FechaInicio\" IS NOT NULL OR num_nonnulls(\"HoraInicio\", \"FechaFin\", \"HoraFin\", \"FechaVencimiento\", \"HoraVencimiento\", \"RecurrenciaAgendaId\") = 0");
                         });
                 });
 
@@ -1399,6 +1419,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("ClasePredeterminada")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Color")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
@@ -1433,7 +1456,10 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.HasIndex("Nombre")
                         .IsUnique();
 
-                    b.ToTable("TiposEntradaAgenda", (string)null);
+                    b.ToTable("TiposEntradaAgenda", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TiposEntradaAgenda_ClasePredeterminada", "\"ClasePredeterminada\" IS NULL OR \"ClasePredeterminada\" IN (1, 2, 3)");
+                        });
 
                     b.HasData(
                         new

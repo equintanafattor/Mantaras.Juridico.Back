@@ -110,7 +110,7 @@ public sealed class TextoSeguimientoCobroMigracionTests : IAsyncLifetime
         await _db.DisposeAsync();
     }
 
-    private sealed record Foto(string? Descripcion, DateOnly FechaInicio, DateOnly? FechaVencimiento, TimeOnly? HoraVencimiento,
+    private sealed record Foto(string? Descripcion, DateOnly? FechaInicio, DateOnly? FechaVencimiento, TimeOnly? HoraVencimiento,
         EstadoEntradaAgenda Estado, DateTime FechaCreacion, DateTime? FechaModificacion, string? UsuarioModificacion);
 
     private async Task<Dictionary<string, Foto>> FotografiarAsync()

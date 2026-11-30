@@ -56,6 +56,7 @@ public class TiposEntradaAgendaService : ITiposEntradaAgendaService
             Nombre = nombre,
             Descripcion = TextoOpcional(request.Descripcion),
             Color = TextoOpcional(request.Color)?.ToLowerInvariant(),
+            ClasePredeterminada = request.ClasePredeterminada,
             Activo = true,
             FechaCreacion = DateTime.UtcNow,
             UsuarioCreacion = _currentUser.Usuario,
@@ -119,8 +120,14 @@ public class TiposEntradaAgendaService : ITiposEntradaAgendaService
 
         var descripcion = TextoOpcional(request.Descripcion);
         var color = TextoOpcional(request.Color)?.ToLowerInvariant();
+        var clase = request.ClasePredeterminada ?? entidad.ClasePredeterminada;
 
-        if (entidad.Nombre == nombre && entidad.Descripcion == descripcion && entidad.Color == color)
+        if (
+            entidad.Nombre == nombre
+            && entidad.Descripcion == descripcion
+            && entidad.Color == color
+            && entidad.ClasePredeterminada == clase
+        )
         {
             return Result<TipoEntradaAgendaResponse>.Success(Mapear(entidad));
         }
@@ -128,6 +135,7 @@ public class TiposEntradaAgendaService : ITiposEntradaAgendaService
         entidad.Nombre = nombre;
         entidad.Descripcion = descripcion;
         entidad.Color = color;
+        entidad.ClasePredeterminada = clase;
         entidad.FechaModificacion = DateTime.UtcNow;
         entidad.UsuarioModificacion = _currentUser.Usuario;
 
@@ -227,6 +235,7 @@ public class TiposEntradaAgendaService : ITiposEntradaAgendaService
         Nombre = entidad.Nombre,
         Descripcion = entidad.Descripcion,
         Color = entidad.Color,
+        ClasePredeterminada = entidad.ClasePredeterminada,
         Activo = entidad.Activo,
         FechaCreacion = entidad.FechaCreacion,
         FechaModificacion = entidad.FechaModificacion,

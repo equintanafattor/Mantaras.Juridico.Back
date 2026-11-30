@@ -21,7 +21,11 @@ public sealed class EntradaAgenda : AuditableEntity
 
     public PrioridadAgenda Prioridad { get; set; } = PrioridadAgenda.Normal;
 
-    public DateOnly FechaInicio { get; set; }
+    // Null en las entradas anteriores a este campo y en las altas que no la informan.
+    public ClaseEntradaAgenda? Clase { get; set; }
+
+    // Null: entrada sin fecha. En ese caso no tiene horas, fin, vencimiento ni recurrencia.
+    public DateOnly? FechaInicio { get; set; }
 
     public TimeOnly? HoraInicio { get; set; }
 
@@ -34,6 +38,12 @@ public sealed class EntradaAgenda : AuditableEntity
     public TimeOnly? HoraVencimiento { get; set; }
 
     public string ZonaHoraria { get; set; } = ZonaHorariaPredeterminada;
+
+    // Clave enviada por el cliente en el alta. En una serie solo la tiene la primera ocurrencia.
+    public string? ClaveIdempotencia { get; set; }
+
+    // Huella de los datos del alta: permite comparar un reintento aunque la entrada se haya editado.
+    public string? HuellaIdempotencia { get; set; }
 
     public TipoEntradaAgenda TipoEntrada { get; set; } = null!;
 

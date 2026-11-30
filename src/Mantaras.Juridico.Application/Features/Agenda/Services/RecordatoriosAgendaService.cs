@@ -237,9 +237,11 @@ public sealed class RecordatoriosAgendaService : IRecordatoriosAgendaService
     {
         return baseCalculo switch
         {
-            BaseCalculoRecordatorioAgenda.Inicio => entrada.FechaInicio.ToDateTime(
-                entrada.HoraInicio ?? HoraPredeterminada
-            ),
+            BaseCalculoRecordatorioAgenda.Inicio when
+                entrada.FechaInicio.HasValue =>
+                    entrada.FechaInicio.Value.ToDateTime(
+                        entrada.HoraInicio ?? HoraPredeterminada
+                    ),
             BaseCalculoRecordatorioAgenda.Vencimiento when
                 entrada.FechaVencimiento.HasValue =>
                     entrada.FechaVencimiento.Value.ToDateTime(

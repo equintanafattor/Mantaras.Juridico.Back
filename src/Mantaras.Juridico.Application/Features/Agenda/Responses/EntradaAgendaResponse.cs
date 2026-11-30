@@ -22,7 +22,11 @@ public sealed class EntradaAgendaResponse
 
     public PrioridadAgenda Prioridad { get; set; }
 
-    public DateOnly FechaInicio { get; set; }
+    // Null si no se informó (por ejemplo, en entradas anteriores a este campo).
+    public ClaseEntradaAgenda? Clase { get; set; }
+
+    // Null: entrada sin fecha.
+    public DateOnly? FechaInicio { get; set; }
 
     public TimeOnly? HoraInicio { get; set; }
 

@@ -40,6 +40,16 @@ public static class AgendaErrors
         "La fecha de vencimiento es obligatoria para registrar un vencimiento manual."
     );
 
+    public static readonly Error ClaveIdempotenciaConOtrosDatos = new(
+        "Agenda.ClaveIdempotenciaConOtrosDatos",
+        "La clave de idempotencia ya se usó para crear una entrada con otros datos."
+    );
+
+    public static readonly Error SinFechaNoPermitida = new(
+        "Agenda.SinFechaNoPermitida",
+        "Las entradas de una serie o generadas por una regla no pueden quedar sin fecha."
+    );
+
     public static readonly Error ReglaNoEncontrada = new(
         "Agenda.ReglaNoEncontrada",
         "La regla de vencimiento solicitada no existe."

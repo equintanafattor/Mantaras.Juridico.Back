@@ -37,6 +37,10 @@ public sealed class AgendaController : ControllerBase
         typeof(ApiErrorResponse),
         StatusCodes.Status400BadRequest
     )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status409Conflict
+    )]
     public async Task<ActionResult<EntradaAgendaResponse>> Crear(
         [FromBody] GuardarEntradaAgendaRequest request,
         CancellationToken cancellationToken
@@ -49,7 +53,7 @@ public sealed class AgendaController : ControllerBase
 
         if (result.IsFailure)
         {
-            return BadRequest(CrearErrorResponse(result.Errors));
+            return CrearErrorAlta(result.Errors);
         }
 
         var entrada = result.Value!;
@@ -70,6 +74,10 @@ public sealed class AgendaController : ControllerBase
         typeof(ApiErrorResponse),
         StatusCodes.Status400BadRequest
     )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status409Conflict
+    )]
     public async Task<ActionResult<EntradaAgendaResponse>> CrearVencimientoManual(
         [FromBody] GuardarEntradaAgendaRequest request,
         CancellationToken cancellationToken
@@ -82,7 +90,7 @@ public sealed class AgendaController : ControllerBase
 
         if (result.IsFailure)
         {
-            return BadRequest(CrearErrorResponse(result.Errors));
+            return CrearErrorAlta(result.Errors);
         }
 
         var entrada = result.Value!;
@@ -211,6 +219,15 @@ public sealed class AgendaController : ControllerBase
         }
 
         return Ok(result.Value);
+    }
+
+    private ActionResult CrearErrorAlta(IReadOnlyCollection<Error> errors)
+    {
+        var errorResponse = CrearErrorResponse(errors);
+
+        return ContieneError(errors, AgendaErrors.ClaveIdempotenciaConOtrosDatos)
+            ? Conflict(errorResponse)
+            : BadRequest(errorResponse);
     }
 
     private static ApiErrorResponse CrearErrorResponse(

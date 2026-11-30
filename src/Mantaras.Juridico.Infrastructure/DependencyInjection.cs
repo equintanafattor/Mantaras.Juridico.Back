@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using Mantaras.Juridico.Application.Common.Interfaces;
+using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Autenticacion.Services;
 using Mantaras.Juridico.Application.Features.DiasInhabiles.Importacion;
 using Mantaras.Juridico.Application.Features.Usuarios.Services;
@@ -154,6 +155,10 @@ public static class DependencyInjection
 
         services.AddScoped<IAutenticacionService, AutenticacionService>();
         services.AddHttpContextAccessor();
+        services.AddSingleton(
+            configuration.GetSection(AgendaOptions.SectionName).Get<AgendaOptions>()
+                ?? new AgendaOptions()
+        );
         services.AddScoped<IAgendaRepository, AgendaRepository>();
         services.AddScoped<IDiaInhabilRepository, DiaInhabilRepository>();
         services.Configure<FeriadosNacionalesOptions>(

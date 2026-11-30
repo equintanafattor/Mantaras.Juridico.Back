@@ -9,6 +9,7 @@ namespace Mantaras.Juridico.Application.Features.Agenda;
 // - Condición: se calcula a partir de las fechas y solo aplica a entradas abiertas.
 //   * Vencida: tiene FechaVencimiento y es anterior a hoy.
 //   * Atrasada: no tiene FechaVencimiento y (FechaFin ?? FechaInicio) es anterior a hoy.
+//   Sin fecha (FechaInicio null) nunca está vencida ni atrasada: no hay fecha para comparar.
 //   Completada y Cancelada nunca están vencidas ni atrasadas.
 public static class CriteriosAgenda
 {

@@ -6,7 +6,7 @@ namespace Mantaras.Juridico.Application.Features.Agenda.Validators;
 public sealed class GuardarEntradaAgendaRequestValidator
     : AbstractValidator<GuardarEntradaAgendaRequest>
 {
-    public GuardarEntradaAgendaRequestValidator()
+    public GuardarEntradaAgendaRequestValidator(AgendaOptions options)
     {
         RuleFor(x => x.TipoEntradaAgendaId)
             .GreaterThan(0)
@@ -27,12 +27,41 @@ public sealed class GuardarEntradaAgendaRequestValidator
             .WithMessage("La prioridad informada no es válida.");
 
         RuleFor(x => x.FechaInicio)
-            .NotEqual(default(DateOnly))
+            .Must(fecha => fecha.HasValue ? fecha.Value != default : options.PermitirSinFecha)
             .WithMessage("La fecha de inicio es obligatoria.");
+
+        RuleFor(x => x.FechaInicio)
+            .NotNull()
+            .When(x =>
+                options.PermitirSinFecha
+                && (
+                    x.HoraInicio.HasValue
+                    || x.FechaFin.HasValue
+                    || x.HoraFin.HasValue
+                    || x.FechaVencimiento.HasValue
+                    || x.HoraVencimiento.HasValue
+                    || x.Recurrencia is not null
+                )
+            )
+            .WithMessage(
+                "Una entrada sin fecha no puede tener horas, fecha de finalización, vencimiento ni repetición."
+            );
+
+        RuleFor(x => x.Clase)
+            .IsInEnum()
+            .WithMessage("La clase informada no es válida.");
+
+        RuleFor(x => x.ClaveIdempotencia)
+            .Must(clave => clave is null || !string.IsNullOrWhiteSpace(clave))
+            .WithMessage("La clave de idempotencia no puede estar vacía.")
+            .MaximumLength(150)
+            .WithMessage("La clave de idempotencia no puede superar los 150 caracteres.");
 
         RuleFor(x => x.FechaFin)
             .Must((request, fechaFin) =>
-                !fechaFin.HasValue || fechaFin.Value >= request.FechaInicio
+                !fechaFin.HasValue
+                || !request.FechaInicio.HasValue
+                || fechaFin.Value >= request.FechaInicio.Value
             )
             .WithMessage("La fecha de finalización no puede ser anterior al inicio.");
 
@@ -60,6 +89,7 @@ public sealed class GuardarEntradaAgendaRequestValidator
         RuleFor(x => x.FechaVencimiento)
             .Must((request, fechaVencimiento) =>
                 !fechaVencimiento.HasValue
+                || !request.FechaInicio.HasValue
                 || fechaVencimiento.Value >= request.FechaInicio
             )
             .WithMessage("La fecha de vencimiento no puede ser anterior al inicio.");
@@ -77,22 +107,22 @@ public sealed class GuardarEntradaAgendaRequestValidator
             .When(x => x.Recurrencia is not null);
         RuleFor(x => x).Must(x =>
         {
-            if (x.Recurrencia is not { } r || r.Intervalo < 1 || r.CantidadOcurrencias is < 2 or > 100)
+            if (x.FechaInicio is not { } inicio || x.Recurrencia is not { } r || r.Intervalo < 1 || r.CantidadOcurrencias is < 2 or > 100)
                 return true;
             try
             {
                 var pasos = checked((r.CantidadOcurrencias - 1) * r.Intervalo);
                 var ultima = r.Frecuencia switch
                 {
-                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Diaria => x.FechaInicio.AddDays(pasos),
-                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Semanal => x.FechaInicio.AddDays(checked(pasos * 7)),
-                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Mensual => x.FechaInicio.AddMonths(pasos),
-                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Anual => x.FechaInicio.AddYears(pasos),
-                    _ => x.FechaInicio,
+                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Diaria => inicio.AddDays(pasos),
+                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Semanal => inicio.AddDays(checked(pasos * 7)),
+                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Mensual => inicio.AddMonths(pasos),
+                    Mantaras.Juridico.Domain.Enums.FrecuenciaRecurrenciaAgenda.Anual => inicio.AddYears(pasos),
+                    _ => inicio,
                 };
-                return ultima.DayNumber - x.FechaInicio.DayNumber <= 3650
-                    && (!x.FechaFin.HasValue || x.FechaFin.Value.AddDays(ultima.DayNumber - x.FechaInicio.DayNumber).Year <= 9999)
-                    && (!x.FechaVencimiento.HasValue || x.FechaVencimiento.Value.AddDays(ultima.DayNumber - x.FechaInicio.DayNumber).Year <= 9999);
+                return ultima.DayNumber - inicio.DayNumber <= 3650
+                    && (!x.FechaFin.HasValue || x.FechaFin.Value.AddDays(ultima.DayNumber - inicio.DayNumber).Year <= 9999)
+                    && (!x.FechaVencimiento.HasValue || x.FechaVencimiento.Value.AddDays(ultima.DayNumber - inicio.DayNumber).Year <= 9999);
             }
             catch (ArgumentOutOfRangeException) { return false; }
             catch (OverflowException) { return false; }

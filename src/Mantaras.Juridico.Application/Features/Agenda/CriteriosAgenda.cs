@@ -42,6 +42,12 @@ public static class CriteriosAgenda
             && !x.FechaVencimiento.HasValue
             && (x.FechaFin ?? x.FechaInicio) < hoy;
 
+    // Las entradas de regla nacen con vencimiento y la edición no permite quitarlo, pero
+    // versiones anteriores sí lo permitían. Esas entradas usan la fecha con la que figuran
+    // en Agenda. Una entrada de regla siempre tiene fecha de inicio.
+    public static DateOnly FechaDeRegla(EntradaAgenda entrada) =>
+        entrada.FechaVencimiento ?? entrada.FechaFin ?? entrada.FechaInicio!.Value;
+
     public static DateOnly Hoy(string zonaHoraria = EntradaAgenda.ZonaHorariaPredeterminada)
     {
         var zona = TimeZoneInfo.FindSystemTimeZoneById(zonaHoraria);

@@ -248,6 +248,21 @@ public sealed class AgendaService : IAgendaService
             return Result<EntradaAgendaResponse>.Failure(AgendaErrors.SinFechaNoPermitida);
         }
 
+        // Solo se rechaza quitarlo. Si ya faltaba, se puede editar sin tener que inventar una fecha.
+        if (
+            entrada.FechaVencimiento.HasValue
+            && !request.FechaVencimiento.HasValue
+            && await _agendaRepository.FueGeneradaPorReglaAsync(
+                entradaAgendaId,
+                cancellationToken
+            )
+        )
+        {
+            return Result<EntradaAgendaResponse>.Failure(
+                AgendaErrors.VencimientoDeReglaObligatorio
+            );
+        }
+
         var ahora = DateTime.UtcNow;
         var teniaFecha = entrada.FechaInicio.HasValue;
 

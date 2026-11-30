@@ -148,6 +148,8 @@ public sealed class ExpedienteRepository : IExpedienteRepository
                 .Where(envio => envio.Activo)
                 .Min(envio =>
                     envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio
                 ))
             .ThenBy(x => x.ExpedienteId)
             .Skip((page - 1) * pageSize)
@@ -227,11 +229,14 @@ public sealed class ExpedienteRepository : IExpedienteRepository
         return seguimientoVencido switch
         {
             // Mismo criterio que Agenda: vencido = entrada abierta con fecha pasada.
+            // La fecha es la misma que CriteriosAgenda.FechaDeRegla.
             true => query.Where(x => x.EnviosCobro.Any(envio =>
                 envio.Activo
                 && envio.AgendaGeneracionRegla.EntradaAgenda.Estado != EstadoEntradaAgenda.Completada
                 && envio.AgendaGeneracionRegla.EntradaAgenda.Estado != EstadoEntradaAgenda.Cancelada
-                && envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                && (envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                    ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
+                    ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio)
                     < fechaActual
             )),
             // No vencidos: abiertos sin vencer y también los cerrados.
@@ -240,7 +245,9 @@ public sealed class ExpedienteRepository : IExpedienteRepository
                 && (
                     envio.AgendaGeneracionRegla.EntradaAgenda.Estado == EstadoEntradaAgenda.Completada
                     || envio.AgendaGeneracionRegla.EntradaAgenda.Estado == EstadoEntradaAgenda.Cancelada
-                    || envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                    || (envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio)
                         >= fechaActual
                 )
             )),

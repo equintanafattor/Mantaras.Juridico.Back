@@ -647,7 +647,7 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
             ReglaVencimientoId = generacion.ReglaVencimientoId,
             ReglaNombre = generacion.ReglaVencimiento.Nombre,
             FechaBase = generacion.FechaBase,
-            FechaCalculada = generacion.EntradaAgenda.FechaVencimiento!.Value,
+            FechaCalculada = CriteriosAgenda.FechaDeRegla(generacion.EntradaAgenda),
             OrigenFechaBase = generacion.OrigenFechaBase,
             EntradaAgendaOrigenId = generacion.EntradaAgendaOrigenId,
             CasoOrigenId = generacion.CasoOrigenId,

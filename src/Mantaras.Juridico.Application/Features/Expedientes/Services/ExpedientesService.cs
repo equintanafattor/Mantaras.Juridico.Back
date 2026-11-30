@@ -617,7 +617,7 @@ public sealed class ExpedientesService : IExpedientesService
         }
 
         var generacion = envio.AgendaGeneracionRegla;
-        var fechaSeguimiento = generacion.EntradaAgenda.FechaVencimiento!.Value;
+        var fechaSeguimiento = CriteriosAgenda.FechaDeRegla(generacion.EntradaAgenda);
         var diasParaSeguimiento = fechaSeguimiento.DayNumber - fechaActual.DayNumber;
 
         return new EnvioCobroResponse
@@ -628,6 +628,7 @@ public sealed class ExpedientesService : IExpedientesService
             AgendaGeneracionReglaId = generacion.AgendaGeneracionReglaId,
             ReglaVencimientoId = generacion.ReglaVencimientoId,
             EntradaAgendaId = generacion.EntradaAgendaId,
+            FechaVencimiento = generacion.EntradaAgenda.FechaVencimiento,
             FechaSeguimiento = fechaSeguimiento,
             EstadoSeguimiento = generacion.EntradaAgenda.Estado,
             DiasParaSeguimiento = diasParaSeguimiento,

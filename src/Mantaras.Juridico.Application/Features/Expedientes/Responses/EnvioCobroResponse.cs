@@ -17,6 +17,11 @@ public sealed class EnvioCobroResponse
 
     public long EntradaAgendaId { get; set; }
 
+    // Vencimiento guardado en la entrada. null: falta, y lo tiene que definir el estudio.
+    public DateOnly? FechaVencimiento { get; set; }
+
+    // Igual a FechaVencimiento. Si falta, es una fecha de respaldo (fin o inicio de la
+    // entrada) y no un vencimiento confirmado. Los días y SeguimientoVencido usan esta fecha.
     public DateOnly FechaSeguimiento { get; set; }
 
     public EstadoEntradaAgenda EstadoSeguimiento { get; set; }

@@ -40,6 +40,12 @@ public static class AgendaErrors
         "La fecha de vencimiento es obligatoria para registrar un vencimiento manual."
     );
 
+    // Mismo código que el anterior: el front ya lo muestra en la fecha de vencimiento.
+    public static readonly Error VencimientoDeReglaObligatorio = new(
+        "Agenda.FechaVencimientoObligatoria",
+        "No se puede quitar la fecha de vencimiento de una entrada generada por una regla."
+    );
+
     public static readonly Error ClaveIdempotenciaConOtrosDatos = new(
         "Agenda.ClaveIdempotenciaConOtrosDatos",
         "La clave de idempotencia ya se usó para crear una entrada con otros datos."

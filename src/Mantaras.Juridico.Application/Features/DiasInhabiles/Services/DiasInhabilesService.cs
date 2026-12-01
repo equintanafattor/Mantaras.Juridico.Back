@@ -16,18 +16,21 @@ public class DiasInhabilesService : IDiasInhabilesService
     private readonly ICurrentUserService _currentUser;
     private readonly IValidator<GuardarDiaInhabilRequest> _guardarValidator;
     private readonly IValidator<BuscarDiasInhabilesRequest> _buscarValidator;
+    private readonly IValidator<CrearRangoDiasInhabilesRequest> _rangoValidator;
 
     public DiasInhabilesService(
         IDiaInhabilRepository repository,
         ICurrentUserService currentUser,
         IValidator<GuardarDiaInhabilRequest> guardarValidator,
-        IValidator<BuscarDiasInhabilesRequest> buscarValidator
+        IValidator<BuscarDiasInhabilesRequest> buscarValidator,
+        IValidator<CrearRangoDiasInhabilesRequest> rangoValidator
     )
     {
         _repository = repository;
         _currentUser = currentUser;
         _guardarValidator = guardarValidator;
         _buscarValidator = buscarValidator;
+        _rangoValidator = rangoValidator;
     }
 
     public async Task<Result<DiaInhabilResponse>> CrearAsync(
@@ -72,6 +75,70 @@ public class DiasInhabilesService : IDiasInhabilesService
         }
 
         return Result<DiaInhabilResponse>.Success(Mapear(entidad));
+    }
+
+    public async Task<Result<CargaRangoDiasInhabilesResponse>> CrearRangoAsync(
+        CrearRangoDiasInhabilesRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var validacion = await _rangoValidator.ValidateAsync(request, cancellationToken);
+
+        if (!validacion.IsValid)
+        {
+            return Result<CargaRangoDiasInhabilesResponse>.Failure(ErrorValidacion(validacion));
+        }
+
+        var desde = request.FechaDesde!.Value;
+        var hasta = request.FechaHasta!.Value;
+        var descripcion = request.Descripcion!.Trim();
+        var totalDias = hasta.DayNumber - desde.DayNumber + 1;
+
+        await using var transaccion = await _repository.IniciarCargaExclusivaAsync(
+            cancellationToken
+        );
+
+        // Se lee después de tomar el bloqueo: nadie puede cambiar estas fechas
+        // hasta confirmar, así que el resumen coincide con lo guardado.
+        var existentes = await _repository.ObtenerPorRangoAsync(desde, hasta, cancellationToken);
+        var fechasExistentes = existentes.Select(x => x.Fecha).ToHashSet();
+        var fechasNuevas = Enumerable.Range(desde.DayNumber, totalDias)
+            .Select(DateOnly.FromDayNumber)
+            .Where(x => !fechasExistentes.Contains(x))
+            .ToArray();
+        var ahora = DateTime.UtcNow;
+
+        foreach (var fecha in fechasNuevas)
+        {
+            await _repository.AgregarAsync(
+                new DiaInhabil
+                {
+                    Fecha = fecha,
+                    Descripcion = descripcion,
+                    Activo = true,
+                    Origen = OrigenDiaInhabil.Manual,
+                    FechaCreacion = ahora,
+                    UsuarioCreacion = _currentUser.Usuario,
+                },
+                cancellationToken
+            );
+        }
+
+        await _repository.GuardarCambiosAsync(cancellationToken);
+        await transaccion.ConfirmarAsync(cancellationToken);
+
+        return Result<CargaRangoDiasInhabilesResponse>.Success(
+            new CargaRangoDiasInhabilesResponse
+            {
+                FechaDesde = desde,
+                FechaHasta = hasta,
+                TotalDias = totalDias,
+                Agregados = fechasNuevas.Length,
+                OmitidosActivos = existentes.Count(x => x.Activo),
+                OmitidosInactivos = existentes.Count(x => !x.Activo),
+                Omitidos = existentes.Select(MapearOmitido).ToArray(),
+            }
+        );
     }
 
     public async Task<Result<DiaInhabilResponse>> ObtenerPorIdAsync(
@@ -225,6 +292,18 @@ public class DiasInhabilesService : IDiasInhabilesService
         DiaInhabilErrors.DatosInvalidos(
             string.Join(" ", validacion.Errors.Select(x => x.ErrorMessage).Distinct())
         );
+
+    private static DiaInhabilOmitidoResponse MapearOmitido(DiaInhabil entidad) => new()
+    {
+        DiaInhabilId = entidad.DiaInhabilId,
+        Fecha = entidad.Fecha,
+        Descripcion = entidad.Descripcion,
+        Activo = entidad.Activo,
+        Origen = entidad.Origen,
+        Motivo = entidad.Activo
+            ? MotivoOmisionDiaInhabil.YaExiste
+            : MotivoOmisionDiaInhabil.Inactivo,
+    };
 
     internal static DiaInhabilResponse Mapear(DiaInhabil entidad) => new()
     {

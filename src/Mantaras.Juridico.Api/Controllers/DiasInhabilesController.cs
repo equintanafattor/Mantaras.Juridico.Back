@@ -84,6 +84,25 @@ public class DiasInhabilesController : ControllerBase
         return CreatedAtAction(nameof(ObtenerPorId), new { id = entidad.DiaInhabilId }, entidad);
     }
 
+    // Responde 200 aunque todas las fechas ya existan: repetirla no duplica nada.
+    [HttpPost("rango")]
+    [ProducesResponseType(typeof(CargaRangoDiasInhabilesResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<CargaRangoDiasInhabilesResponse>> CrearRango(
+        [FromBody] CrearRangoDiasInhabilesRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await _service.CrearRangoAsync(request, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return CrearRespuestaError(result.Errors);
+        }
+
+        return Ok(result.Value);
+    }
+
     [HttpPut("{id:long}")]
     [ProducesResponseType(typeof(DiaInhabilResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]

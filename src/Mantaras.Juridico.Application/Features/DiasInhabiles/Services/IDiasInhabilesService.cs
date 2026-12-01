@@ -12,6 +12,13 @@ public interface IDiasInhabilesService
         CancellationToken cancellationToken = default
     );
 
+    // Crea un registro manual por cada día del rango que no tenga uno. Los
+    // existentes, activos o no, quedan como están y se informan como omitidos.
+    Task<Result<CargaRangoDiasInhabilesResponse>> CrearRangoAsync(
+        CrearRangoDiasInhabilesRequest request,
+        CancellationToken cancellationToken = default
+    );
+
     Task<Result<DiaInhabilResponse>> ObtenerPorIdAsync(
         long id,
         CancellationToken cancellationToken = default

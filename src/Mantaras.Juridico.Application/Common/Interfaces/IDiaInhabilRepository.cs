@@ -30,6 +30,20 @@ public interface IDiaInhabilRepository
         CancellationToken cancellationToken = default
     );
 
+    // Sin seguimiento: activos e inactivos, ambas fechas incluidas, por fecha.
+    Task<IReadOnlyCollection<DiaInhabil>> ObtenerPorRangoAsync(
+        DateOnly desde,
+        DateOnly hasta,
+        CancellationToken cancellationToken = default
+    );
+
+    // Abre una transacción y frena las demás escrituras de días inhábiles (altas,
+    // ediciones, bajas e importaciones) hasta que termine. Las lecturas siguen.
+    // Sin ConfirmarAsync, se revierte.
+    Task<ITransaccionDiasInhabiles> IniciarCargaExclusivaAsync(
+        CancellationToken cancellationToken = default
+    );
+
     // Con seguimiento: registros con Fecha o FechaFuente en el año, activos o no.
     Task<IReadOnlyCollection<DiaInhabil>> ObtenerParaImportacionAsync(
         int anio,
@@ -54,7 +68,7 @@ public interface IDiaInhabilRepository
 
     // Abre una transacción y toma un bloqueo exclusivo por año: dos confirmaciones
     // del mismo año se ejecutan una después de la otra. Sin ConfirmarAsync, se revierte.
-    Task<ITransaccionImportacionFeriados> IniciarImportacionExclusivaAsync(
+    Task<ITransaccionDiasInhabiles> IniciarImportacionExclusivaAsync(
         int anio,
         CancellationToken cancellationToken = default
     );
@@ -66,7 +80,7 @@ public interface IDiaInhabilRepository
     void DescartarCambios();
 }
 
-public interface ITransaccionImportacionFeriados : IAsyncDisposable
+public interface ITransaccionDiasInhabiles : IAsyncDisposable
 {
     Task ConfirmarAsync(CancellationToken cancellationToken = default);
 }

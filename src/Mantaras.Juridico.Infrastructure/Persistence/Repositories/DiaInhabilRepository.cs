@@ -93,6 +93,44 @@ public class DiaInhabilRepository : IDiaInhabilRepository
         CancellationToken cancellationToken = default
     ) => ConstruirConsulta(anio, soloActivos).CountAsync(cancellationToken);
 
+    public async Task<IReadOnlyCollection<DiaInhabil>> ObtenerPorRangoAsync(
+        DateOnly desde,
+        DateOnly hasta,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await _dbContext.DiasInhabiles
+            .Where(x => x.Fecha >= desde && x.Fecha <= hasta)
+            .OrderBy(x => x.Fecha)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<ITransaccionDiasInhabiles> IniciarCargaExclusivaAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        var transaccion = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            // Tiene que ser la primera sentencia de la transacción. Choca con las
+            // escrituras y con otra carga por rango, pero no con las lecturas.
+            // Se libera al terminar la transacción.
+            await _dbContext.Database.ExecuteSqlRawAsync(
+                "LOCK TABLE \"DiasInhabiles\" IN SHARE ROW EXCLUSIVE MODE",
+                cancellationToken
+            );
+        }
+        catch
+        {
+            await transaccion.DisposeAsync();
+            throw;
+        }
+
+        return new TransaccionDiasInhabiles(transaccion);
+    }
+
     public async Task<IReadOnlyCollection<DiaInhabil>> ObtenerParaImportacionAsync(
         int anio,
         CancellationToken cancellationToken = default
@@ -155,7 +193,7 @@ public class DiaInhabilRepository : IDiaInhabilRepository
         return (importados + manuales, importados, manuales);
     }
 
-    public async Task<ITransaccionImportacionFeriados> IniciarImportacionExclusivaAsync(
+    public async Task<ITransaccionDiasInhabiles> IniciarImportacionExclusivaAsync(
         int anio,
         CancellationToken cancellationToken = default
     )
@@ -176,7 +214,7 @@ public class DiaInhabilRepository : IDiaInhabilRepository
             throw;
         }
 
-        return new TransaccionImportacion(transaccion);
+        return new TransaccionDiasInhabiles(transaccion);
     }
 
     public Task GuardarImportacionAsync(CancellationToken cancellationToken = default) =>
@@ -203,11 +241,11 @@ public class DiaInhabilRepository : IDiaInhabilRepository
         return query;
     }
 
-    private sealed class TransaccionImportacion : ITransaccionImportacionFeriados
+    private sealed class TransaccionDiasInhabiles : ITransaccionDiasInhabiles
     {
         private readonly IDbContextTransaction _transaccion;
 
-        public TransaccionImportacion(IDbContextTransaction transaccion)
+        public TransaccionDiasInhabiles(IDbContextTransaction transaccion)
         {
             _transaccion = transaccion;
         }

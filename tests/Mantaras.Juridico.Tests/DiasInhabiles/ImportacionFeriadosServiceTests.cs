@@ -393,7 +393,8 @@ public sealed class ImportacionFeriadosServiceTests : IAsyncLifetime
         new DiaInhabilRepository(NuevoContexto()),
         new UsuarioFalso(),
         new GuardarDiaInhabilRequestValidator(),
-        new BuscarDiasInhabilesRequestValidator()
+        new BuscarDiasInhabilesRequestValidator(),
+        new CrearRangoDiasInhabilesRequestValidator()
     );
 
     private ReglasVencimientoService CrearServicioReglas() => new(

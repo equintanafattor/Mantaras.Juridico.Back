@@ -1,6 +1,6 @@
 # Brief front: quitar de cobro
 
-Estado back: implementado en la rama `feat/quitar-de-cobro`, probado solo en una base aislada. Todavía no está integrado ni desplegado.
+Estado back: integrado en `main` (rama `feat/quitar-de-cobro`). Los retiros se probaron solo en bases aisladas, no con datos reales.
 Incluye la migración `AgregarRetiroCobro`, que se aplica al iniciar la API. Requiere sesión, con los mismos permisos que editar el judicial (`PUT /api/expedientes/{id}`).
 
 ## Qué hace
@@ -167,4 +167,4 @@ La URL y el acceso se pasan por el canal local, no en este documento. La API ace
 - **Migración:** aplicada sobre 3 envíos cargados con el esquema anterior. Los hashes de los datos previos de envíos, entradas y judiciales no cambiaron. Se probó `Down` y `Up`, y que `Down` falle si hay retiros.
 - **HTTP contra la API real:** 18/18 en la primera versión, más 22/22 con la validación de reapertura.
 
-Falta probarlo en staging y con el front.
+El front también lo probó contra la API real con una base aislada: 20/20 verificaciones, en escritorio y celular. No se hicieron retiros de prueba en producción.

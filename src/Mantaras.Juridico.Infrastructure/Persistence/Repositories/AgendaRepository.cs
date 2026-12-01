@@ -66,6 +66,43 @@ public sealed class AgendaRepository : IAgendaRepository
         );
     }
 
+    public Task<ITransaccion> IniciarCambioEstadoAsync(
+        long entradaAgendaId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return TransaccionConBloqueo.IniciarAsync(
+            _dbContext,
+            cancellationToken,
+            $"""
+            SELECT 1 FROM "EntradasAgenda"
+            WHERE "EntradaAgendaId" = {entradaAgendaId}
+            FOR NO KEY UPDATE
+            """
+        );
+    }
+
+    public async Task<IReadOnlySet<long>> ObtenerRetiradasDeCobroAsync(
+        IReadOnlyCollection<long> entradaAgendaIds,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (entradaAgendaIds.Count == 0)
+        {
+            return new HashSet<long>();
+        }
+
+        var ids = await _dbContext.EnviosCobroExpedientes
+            .Where(x =>
+                x.FechaRetiro != null
+                && entradaAgendaIds.Contains(x.AgendaGeneracionRegla.EntradaAgendaId)
+            )
+            .Select(x => x.AgendaGeneracionRegla.EntradaAgendaId)
+            .ToListAsync(cancellationToken);
+
+        return ids.ToHashSet();
+    }
+
     public Task<EntradaAgenda?> ObtenerPorClaveIdempotenciaAsync(
         string claveIdempotencia,
         CancellationToken cancellationToken = default

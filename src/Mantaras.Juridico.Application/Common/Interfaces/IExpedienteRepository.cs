@@ -41,6 +41,7 @@ public interface IExpedienteRepository
         string? busqueda,
         bool soloActivos,
         bool? seguimientoVencido,
+        bool incluirRetirados,
         DateOnly fechaActual,
         int page,
         int pageSize,
@@ -51,7 +52,15 @@ public interface IExpedienteRepository
         string? busqueda,
         bool soloActivos,
         bool? seguimientoVencido,
+        bool incluirRetirados,
         DateOnly fechaActual,
+        CancellationToken cancellationToken = default
+    );
+
+    // Abre una transacción y bloquea, en este orden, el envío de cobro activo del judicial
+    // y su entrada de Agenda. Hay que leer el judicial después de llamar a este método.
+    Task<ITransaccion> IniciarRetiroCobroAsync(
+        long expedienteId,
         CancellationToken cancellationToken = default
     );
 

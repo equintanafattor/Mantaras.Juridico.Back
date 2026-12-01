@@ -40,4 +40,12 @@ public sealed class EnvioCobroResponse
     public DateTime FechaRegistro { get; set; }
 
     public string? UsuarioRegistro { get; set; }
+
+    // Retirado del seguimiento de cobro. No depende de EstadoSeguimiento ni indica que se haya cobrado.
+    public bool Retirado { get; set; }
+
+    // Primer retiro, en UTC. Null si no está retirado.
+    public DateTime? FechaRetiro { get; set; }
+
+    public string? UsuarioRetiro { get; set; }
 }

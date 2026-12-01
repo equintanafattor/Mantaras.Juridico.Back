@@ -9,12 +9,19 @@ public sealed class EnvioCobroExpedienteConfiguration
 {
     public void Configure(EntityTypeBuilder<EnvioCobroExpediente> builder)
     {
-        builder.ToTable("EnviosCobroExpedientes");
+        builder.ToTable(
+            "EnviosCobroExpedientes",
+            tableBuilder => tableBuilder.HasCheckConstraint(
+                "CK_EnviosCobroExpedientes_Retiro",
+                "num_nonnulls(\"FechaRetiro\", \"UsuarioRetiro\") IN (0, 2)"
+            )
+        );
 
         builder.HasKey(x => x.EnvioCobroExpedienteId);
         builder.Property(x => x.EnvioCobroExpedienteId).ValueGeneratedOnAdd();
         builder.Property(x => x.TipoDocumento).HasConversion<int>().IsRequired();
         builder.Property(x => x.FechaEnvio).HasColumnType("date").IsRequired();
+        builder.Property(x => x.UsuarioRetiro).HasMaxLength(100);
         builder.Property(x => x.FechaCreacion).IsRequired();
         builder.Property(x => x.UsuarioCreacion).HasMaxLength(100);
         builder.Property(x => x.UsuarioModificacion).HasMaxLength(100);

@@ -33,12 +33,18 @@ internal static class EntradaAgendaMapper
             cancellationToken
         );
 
-        return MapearDetalle(entrada, nombres);
+        var retiradas = await repository.ObtenerRetiradasDeCobroAsync(
+            new[] { entradaAgendaId },
+            cancellationToken
+        );
+
+        return MapearDetalle(entrada, nombres, retiradas.Contains(entradaAgendaId));
     }
 
     public static EntradaAgendaResponse MapearDetalle(
         EntradaAgenda entrada,
-        IReadOnlyDictionary<long, string> nombresResponsables
+        IReadOnlyDictionary<long, string> nombresResponsables,
+        bool retiradaDeCobro
     )
     {
         var condicion = CriteriosAgenda.Calcular(entrada);
@@ -65,7 +71,10 @@ internal static class EntradaAgendaMapper
             EstaVencida = condicion.EstaVencida,
             ProximaAVencer = condicion.ProximaAVencer,
             EstaAtrasada = condicion.EstaAtrasada,
-            TransicionesPermitidas = CriteriosAgenda.TransicionesPermitidas(entrada.Estado),
+            TransicionesPermitidas = CriteriosAgenda.TransicionesPermitidas(
+                entrada.Estado,
+                retiradaDeCobro
+            ),
             ZonaHoraria = entrada.ZonaHoraria,
             ClienteIds = entrada.Clientes.Select(x => x.ClienteId).ToArray(),
             CasoIds = entrada.Casos.Select(x => x.CasoId).ToArray(),
@@ -83,7 +92,8 @@ internal static class EntradaAgendaMapper
 
     public static EntradaAgendaListadoResponse MapearListado(
         EntradaAgenda entrada,
-        IReadOnlyDictionary<long, string> nombresResponsables
+        IReadOnlyDictionary<long, string> nombresResponsables,
+        bool retiradaDeCobro
     )
     {
         var condicion = CriteriosAgenda.Calcular(entrada);
@@ -110,7 +120,10 @@ internal static class EntradaAgendaMapper
             EstaVencida = condicion.EstaVencida,
             ProximaAVencer = condicion.ProximaAVencer,
             EstaAtrasada = condicion.EstaAtrasada,
-            TransicionesPermitidas = CriteriosAgenda.TransicionesPermitidas(entrada.Estado),
+            TransicionesPermitidas = CriteriosAgenda.TransicionesPermitidas(
+                entrada.Estado,
+                retiradaDeCobro
+            ),
             Clientes = MapearClientes(entrada),
             Casos = MapearCasos(entrada),
             Expedientes = MapearExpedientes(entrada),

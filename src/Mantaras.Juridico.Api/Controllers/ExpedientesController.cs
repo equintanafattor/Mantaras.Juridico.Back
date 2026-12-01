@@ -161,6 +161,47 @@ public sealed class ExpedientesController : ControllerBase
         return Ok(result.Value);
     }
 
+    [HttpPatch("{expedienteId:long}/quitar-de-cobro")]
+    [ProducesResponseType(
+        typeof(EnvioCobroResponse),
+        StatusCodes.Status200OK
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status400BadRequest
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status404NotFound
+    )]
+    public async Task<ActionResult<EnvioCobroResponse>> QuitarDeCobro(
+        long expedienteId,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await _expedientesService.QuitarDeCobroAsync(
+            expedienteId,
+            cancellationToken
+        );
+
+        if (result.IsFailure)
+        {
+            var errorResponse = CrearErrorResponse(result.Errors);
+
+            if (ContieneError(
+                result.Errors,
+                ExpedienteErrors.NoEncontrado
+            ))
+            {
+                return NotFound(errorResponse);
+            }
+
+            return BadRequest(errorResponse);
+        }
+
+        return Ok(result.Value);
+    }
+
     [HttpDelete("{expedienteId:long}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(

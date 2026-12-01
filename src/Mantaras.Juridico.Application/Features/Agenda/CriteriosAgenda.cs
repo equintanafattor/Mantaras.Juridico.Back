@@ -73,7 +73,15 @@ public static class CriteriosAgenda
         );
     }
 
+    // El seguimiento de un judicial retirado de cobro no puede pasar a un estado abierto.
     public static IReadOnlyCollection<EstadoEntradaAgenda> TransicionesPermitidas(
+        EstadoEntradaAgenda estadoActual,
+        bool retiradaDeCobro
+    ) => retiradaDeCobro
+        ? TransicionesPermitidas(estadoActual).Where(x => !EstaAbierta(x)).ToArray()
+        : TransicionesPermitidas(estadoActual);
+
+    private static IReadOnlyCollection<EstadoEntradaAgenda> TransicionesPermitidas(
         EstadoEntradaAgenda estadoActual
     ) => estadoActual switch
     {

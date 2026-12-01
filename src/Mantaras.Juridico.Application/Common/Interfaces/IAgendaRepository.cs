@@ -15,6 +15,19 @@ public interface IAgendaRepository
         CancellationToken cancellationToken = default
     );
 
+    // Abre una transacción y bloquea la entrada frente a otras modificaciones.
+    // Hay que leerla después de llamar a este método.
+    Task<ITransaccion> IniciarCambioEstadoAsync(
+        long entradaAgendaId,
+        CancellationToken cancellationToken = default
+    );
+
+    // De las entradas indicadas, las que son el seguimiento de un envío retirado de cobro.
+    Task<IReadOnlySet<long>> ObtenerRetiradasDeCobroAsync(
+        IReadOnlyCollection<long> entradaAgendaIds,
+        CancellationToken cancellationToken = default
+    );
+
     // Solo los datos de la entrada, sin relaciones.
     Task<EntradaAgenda?> ObtenerPorClaveIdempotenciaAsync(
         string claveIdempotencia,

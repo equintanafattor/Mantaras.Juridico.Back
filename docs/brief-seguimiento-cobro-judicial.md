@@ -123,7 +123,7 @@ Está ordenado por `fechaSeguimiento`, de la más próxima o vencida a la más l
 }
 ```
 
-Un judicial aparece en el listado **mientras tenga un envío activo**. Todavía no hay una acción que lo saque del listado (ver "Decisiones pendientes").
+Un judicial aparece en el listado **mientras tenga un envío activo y no esté retirado**. Para retirarlo o incluir los retirados, ver `brief-front-quitar-de-cobro.md`.
 
 ### 4. Alerta — endpoints de agenda existentes
 

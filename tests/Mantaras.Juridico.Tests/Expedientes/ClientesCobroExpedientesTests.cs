@@ -187,9 +187,9 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
                 .Options
         );
         var repo = new ExpedienteRepository(db);
-        var expedientes = await repo.BuscarCobroAsync(_marca, true, null, Hoy, page, pageSize);
+        var expedientes = await repo.BuscarCobroAsync(_marca, true, null, false, Hoy, page, pageSize);
         var consultasListado = contador.Cantidad;
-        var total = await repo.ContarCobroAsync(_marca, true, null, Hoy);
+        var total = await repo.ContarCobroAsync(_marca, true, null, false, Hoy);
 
         var filas = expedientes
             .Select(expediente =>

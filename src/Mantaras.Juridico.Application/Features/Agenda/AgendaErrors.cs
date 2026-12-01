@@ -109,6 +109,11 @@ public static class AgendaErrors
         "La entrada no posee la fecha requerida para calcular el recordatorio."
     );
 
+    public static readonly Error SeguimientoRetiradoDeCobro = new(
+        "Agenda.SeguimientoRetiradoDeCobro",
+        "No se puede reabrir este seguimiento porque el expediente fue retirado de cobro."
+    );
+
     public static Error TransicionEstadoInvalida(
         EstadoEntradaAgenda estadoActual,
         EstadoEntradaAgenda estadoSolicitado

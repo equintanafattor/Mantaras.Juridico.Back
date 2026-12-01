@@ -356,10 +356,19 @@ public sealed class AgendaService : IAgendaService
             cancellationToken
         );
 
+        var retiradas = await _agendaRepository.ObtenerRetiradasDeCobroAsync(
+            entradas.Select(x => x.EntradaAgendaId).ToArray(),
+            cancellationToken
+        );
+
         return new PagedResponse<EntradaAgendaListadoResponse>
         {
             Items = entradas
-                .Select(x => EntradaAgendaMapper.MapearListado(x, nombresResponsables))
+                .Select(x => EntradaAgendaMapper.MapearListado(
+                    x,
+                    nombresResponsables,
+                    retiradas.Contains(x.EntradaAgendaId)
+                ))
                 .ToArray(),
             Page = request.Page,
             PageSize = request.PageSize,
@@ -373,6 +382,13 @@ public sealed class AgendaService : IAgendaService
         CancellationToken cancellationToken = default
     )
     {
+        // Bloquea la entrada antes de leerla: la transición se valida sobre el estado
+        // vigente aunque otra solicitud (por ejemplo, un retiro de cobro) lo esté cambiando.
+        await using var transaccion = await _agendaRepository.IniciarCambioEstadoAsync(
+            entradaAgendaId,
+            cancellationToken
+        );
+
         var entrada = await _agendaRepository.ObtenerPorIdAsync(
             entradaAgendaId,
             seguimiento: true,
@@ -384,26 +400,27 @@ public sealed class AgendaService : IAgendaService
             return Result<EntradaAgendaResponse>.Failure(AgendaErrors.NoEncontrada);
         }
 
-        if (entrada.Estado == request.Estado)
-        {
-            return await ResponderAsync(entrada.EntradaAgendaId, cancellationToken);
-        }
+        // Después del bloqueo: incluye un retiro confirmado durante la espera.
+        var retiradas = await _agendaRepository.ObtenerRetiradasDeCobroAsync(
+            new[] { entradaAgendaId },
+            cancellationToken
+        );
 
-        if (!CriteriosAgenda.TransicionesPermitidas(entrada.Estado).Contains(request.Estado))
-        {
-            return Result<EntradaAgendaResponse>.Failure(
-                AgendaErrors.TransicionEstadoInvalida(
-                    entrada.Estado,
-                    request.Estado
-                )
-            );
-        }
+        var error = CambioEstadoAgenda.Aplicar(
+            entrada,
+            request.Estado,
+            retiradas.Contains(entradaAgendaId),
+            DateTime.UtcNow,
+            _currentUser.Usuario
+        );
 
-        entrada.Estado = request.Estado;
-        entrada.FechaModificacion = DateTime.UtcNow;
-        entrada.UsuarioModificacion = _currentUser.Usuario;
+        if (error is not null)
+        {
+            return Result<EntradaAgendaResponse>.Failure(error);
+        }
 
         await _agendaRepository.GuardarCambiosAsync(cancellationToken);
+        await transaccion.ConfirmarAsync(cancellationToken);
 
         return await ResponderAsync(entrada.EntradaAgendaId, cancellationToken);
     }

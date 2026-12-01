@@ -647,6 +647,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("FechaModificacion")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FechaRetiro")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("TipoDocumento")
                         .HasColumnType("integer");
 
@@ -655,6 +658,10 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("UsuarioModificacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("UsuarioRetiro")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -667,7 +674,10 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"Activo\"");
 
-                    b.ToTable("EnviosCobroExpedientes", (string)null);
+                    b.ToTable("EnviosCobroExpedientes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EnviosCobroExpedientes_Retiro", "num_nonnulls(\"FechaRetiro\", \"UsuarioRetiro\") IN (0, 2)");
+                        });
                 });
 
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.Expediente", b =>

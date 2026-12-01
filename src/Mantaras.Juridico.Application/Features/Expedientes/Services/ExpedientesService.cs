@@ -358,6 +358,7 @@ public sealed class ExpedientesService : IExpedientesService
             request.Busqueda,
             request.SoloActivos,
             request.SeguimientoVencido,
+            request.IncluirRetirados,
             fechaActual,
             request.Page,
             request.PageSize,
@@ -368,6 +369,7 @@ public sealed class ExpedientesService : IExpedientesService
             request.Busqueda,
             request.SoloActivos,
             request.SeguimientoVencido,
+            request.IncluirRetirados,
             fechaActual,
             cancellationToken
         );
@@ -402,6 +404,72 @@ public sealed class ExpedientesService : IExpedientesService
             PageSize = request.PageSize,
             TotalItems = totalItems,
         };
+    }
+
+    public async Task<Result<EnvioCobroResponse>> QuitarDeCobroAsync(
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await using var transaccion = await _expedienteRepository.IniciarRetiroCobroAsync(
+            expedienteId,
+            cancellationToken
+        );
+
+        var expediente = await _expedienteRepository.ObtenerPorIdAsync(
+            expedienteId,
+            cancellationToken
+        );
+
+        if (expediente is null)
+        {
+            return Result<EnvioCobroResponse>.Failure(ExpedienteErrors.NoEncontrado);
+        }
+
+        var envio = expediente.EnviosCobro.SingleOrDefault(x => x.Activo);
+
+        if (envio is null)
+        {
+            return Result<EnvioCobroResponse>.Failure(ExpedienteErrors.EnvioCobroNoRegistrado);
+        }
+
+        // Repetición: conserva la auditoría original y no vuelve a tocar la entrada.
+        if (!envio.FechaRetiro.HasValue)
+        {
+            // PostgreSQL guarda microsegundos: así la respuesta coincide con las consultas.
+            var ahora = DateTime.UtcNow;
+            ahora = new DateTime(ahora.Ticks - ahora.Ticks % 10, DateTimeKind.Utc);
+
+            var entrada = envio.AgendaGeneracionRegla.EntradaAgenda;
+
+            if (CriteriosAgenda.EstaAbierta(entrada.Estado))
+            {
+                var error = CambioEstadoAgenda.Aplicar(
+                    entrada,
+                    EstadoEntradaAgenda.Cancelada,
+                    retiradaDeCobro: false,
+                    ahora,
+                    _currentUser.Usuario
+                );
+
+                if (error is not null)
+                {
+                    return Result<EnvioCobroResponse>.Failure(error);
+                }
+            }
+
+            envio.FechaRetiro = ahora;
+            envio.UsuarioRetiro = _currentUser.Usuario;
+            envio.FechaModificacion = ahora;
+            envio.UsuarioModificacion = _currentUser.Usuario;
+
+            await _expedienteRepository.GuardarCambiosAsync(cancellationToken);
+            await transaccion.ConfirmarAsync(cancellationToken);
+        }
+
+        return Result<EnvioCobroResponse>.Success(
+            MapearEnvioCobro(expediente, ObtenerFechaActual())!
+        );
     }
 
     public async Task<Result<bool>> DarDeBajaAsync(
@@ -640,6 +708,9 @@ public sealed class ExpedientesService : IExpedientesService
             ),
             FechaRegistro = envio.FechaCreacion,
             UsuarioRegistro = envio.UsuarioCreacion,
+            Retirado = envio.FechaRetiro.HasValue,
+            FechaRetiro = envio.FechaRetiro,
+            UsuarioRetiro = envio.UsuarioRetiro,
         };
     }
 

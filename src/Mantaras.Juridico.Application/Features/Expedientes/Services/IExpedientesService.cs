@@ -38,6 +38,13 @@ public interface IExpedientesService
         CancellationToken cancellationToken = default
     );
 
+    // Retira el judicial del seguimiento de cobro y cancela su entrada de Agenda si está abierta.
+    // Repetirlo devuelve el retiro original sin cambiar nada.
+    Task<Result<EnvioCobroResponse>> QuitarDeCobroAsync(
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    );
+
     Task<PagedResponse<ExpedienteCobroResponse>> BuscarCobroAsync(
         BuscarExpedientesCobroRequest request,
         CancellationToken cancellationToken = default

@@ -9,4 +9,7 @@ public sealed class BuscarExpedientesCobroRequest : PagedRequest
     public bool SoloActivos { get; set; } = true;
 
     public bool? SeguimientoVencido { get; set; }
+
+    // false: excluye los judiciales retirados del seguimiento. true: los suma al resultado.
+    public bool IncluirRetirados { get; set; }
 }

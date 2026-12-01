@@ -64,6 +64,11 @@ public static class ExpedienteErrors
         "No se puede registrar un envío de cobro en un expediente dado de baja."
     );
 
+    public static readonly Error EnvioCobroNoRegistrado = new(
+        "Expedientes.EnvioCobroNoRegistrado",
+        "El expediente no tiene un envío de cobro registrado."
+    );
+
     public static readonly Error SeguimientoCobroYaGenerado = new(
         "Expedientes.SeguimientoCobroYaGenerado",
         "Ya existe un seguimiento de cobro generado para ese envío."

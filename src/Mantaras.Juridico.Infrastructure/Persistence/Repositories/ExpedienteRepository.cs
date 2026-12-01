@@ -120,6 +120,7 @@ public sealed class ExpedienteRepository : IExpedienteRepository
         string? busqueda,
         bool soloActivos,
         bool? seguimientoVencido,
+        bool incluirRetirados,
         DateOnly fechaActual,
         int page,
         int pageSize,
@@ -130,6 +131,7 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             busqueda,
             soloActivos,
             seguimientoVencido,
+            incluirRetirados,
             fechaActual
         )
             .Include(x => x.Juzgado)
@@ -162,6 +164,7 @@ public sealed class ExpedienteRepository : IExpedienteRepository
         string? busqueda,
         bool soloActivos,
         bool? seguimientoVencido,
+        bool incluirRetirados,
         DateOnly fechaActual,
         CancellationToken cancellationToken = default
     )
@@ -170,6 +173,7 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             busqueda,
             soloActivos,
             seguimientoVencido,
+            incluirRetirados,
             fechaActual
         ).CountAsync(cancellationToken);
     }
@@ -205,6 +209,33 @@ public sealed class ExpedienteRepository : IExpedienteRepository
         );
     }
 
+    public Task<ITransaccion> IniciarRetiroCobroAsync(
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return TransaccionConBloqueo.IniciarAsync(
+            _dbContext,
+            cancellationToken,
+            $"""
+            SELECT 1 FROM "EnviosCobroExpedientes"
+            WHERE "ExpedienteId" = {expedienteId} AND "Activo"
+            FOR NO KEY UPDATE
+            """,
+            $"""
+            SELECT 1 FROM "EntradasAgenda"
+            WHERE "EntradaAgendaId" IN (
+                SELECT generacion."EntradaAgendaId"
+                FROM "EnviosCobroExpedientes" envio
+                JOIN "AgendaGeneracionesReglas" generacion
+                    ON generacion."AgendaGeneracionReglaId" = envio."AgendaGeneracionReglaId"
+                WHERE envio."ExpedienteId" = {expedienteId} AND envio."Activo"
+            )
+            FOR NO KEY UPDATE
+            """
+        );
+    }
+
     public Task GuardarCambiosAsync(
         CancellationToken cancellationToken = default
     )
@@ -221,10 +252,16 @@ public sealed class ExpedienteRepository : IExpedienteRepository
         string? busqueda,
         bool soloActivos,
         bool? seguimientoVencido,
+        bool incluirRetirados,
         DateOnly fechaActual
     )
     {
-        var query = ConstruirConsulta(null, null, busqueda, soloActivos);
+        // Un judicial tiene un solo envío activo: este filtro y el de vencimiento
+        // se aplican sobre el mismo envío.
+        var query = ConstruirConsulta(null, null, busqueda, soloActivos)
+            .Where(x => x.EnviosCobro.Any(envio =>
+                envio.Activo && (incluirRetirados || envio.FechaRetiro == null)
+            ));
 
         return seguimientoVencido switch
         {
@@ -251,7 +288,7 @@ public sealed class ExpedienteRepository : IExpedienteRepository
                         >= fechaActual
                 )
             )),
-            null => query.Where(x => x.EnviosCobro.Any(envio => envio.Activo)),
+            null => query,
         };
     }
 

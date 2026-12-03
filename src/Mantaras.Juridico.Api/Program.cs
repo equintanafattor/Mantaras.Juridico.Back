@@ -1,3 +1,4 @@
+using Mantaras.Juridico.Application.Common.Serialization;
 using System.Text.Json.Serialization;
 using FluentValidation.AspNetCore;
 using Mantaras.Juridico.Api.Middleware;
@@ -18,6 +19,7 @@ builder
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new HoraJsonConverter());
     });
 
 builder.Services.AddFluentValidationAutoValidation();

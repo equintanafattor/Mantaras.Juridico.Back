@@ -4,6 +4,7 @@ using Mantaras.Juridico.Application.Common.Interfaces;
 using Mantaras.Juridico.Application.Common.Pagination;
 using Mantaras.Juridico.Application.Common.Results;
 using Mantaras.Juridico.Application.Features.DiasInhabiles.Requests;
+using Mantaras.Juridico.Application.Features.DiasInhabiles.Importacion;
 using Mantaras.Juridico.Application.Features.DiasInhabiles.Responses;
 using Mantaras.Juridico.Domain.Entities;
 using Mantaras.Juridico.Domain.Enums;
@@ -313,6 +314,8 @@ public class DiasInhabilesService : IDiasInhabilesService
         Activo = entidad.Activo,
         Origen = entidad.Origen,
         Fuente = entidad.Fuente,
+        FuenteNombre = entidad.Fuente is null ? null : FuentesFeriados.Nombre(entidad.Fuente),
+        FuenteUrl = entidad.Fuente is null ? null : FuentesFeriados.Sitio(entidad.Fuente),
         FechaFuente = entidad.FechaFuente,
         FechaSincronizacion = entidad.FechaSincronizacion,
         ModificadoManualmente = entidad.ModificadoManualmente,

@@ -173,6 +173,19 @@ public class DiaInhabilRepository : IDiaInhabilRepository
         await _dbContext.CalendariosFeriadosImportados.AddAsync(calendario, cancellationToken);
     }
 
+    public async Task<IReadOnlyCollection<SincronizacionCalendarioFeriados>> ObtenerSincronizacionesAsync(
+        int anio,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await _dbContext.SincronizacionesCalendarioFeriados
+            .AsNoTracking()
+            .Where(x => x.Anio == anio)
+            .OrderByDescending(x => x.FechaSincronizacion)
+            .ThenByDescending(x => x.SincronizacionCalendarioFeriadosId)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<(int Total, int Importados, int Manuales)> ContarActivosPorOrigenAsync(
         int anio,
         CancellationToken cancellationToken = default

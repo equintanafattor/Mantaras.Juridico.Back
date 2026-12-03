@@ -80,7 +80,8 @@ public sealed class PlanImportacionFeriados
 public static class PlanificadorImportacionFeriados
 {
     // Ley 27.399: solo estos tipos son feriados nacionales. Los días no laborables
-    // (optativos por credo), turísticos y los de alcance regional quedan a revisión.
+    // (optativos por credo), turísticos o puente y los de alcance regional quedan a
+    // revisión, igual que cualquier tipo desconocido.
     private static readonly HashSet<string> TiposFeriadoNacional = new(
         StringComparer.OrdinalIgnoreCase
     )
@@ -120,7 +121,13 @@ public static class PlanificadorImportacionFeriados
             .Where(x => x.Fecha.Year == anio)
             .GroupBy(x => x.Fecha)
             .OrderBy(x => x.Key)
-            .Select(grupo => ConstruirItem(grupo.Key, grupo.ToArray(), porFecha, existentes))
+            .Select(grupo => ConstruirItem(
+                grupo.Key,
+                grupo.ToArray(),
+                porFecha,
+                existentes,
+                publicacion.Fuente
+            ))
             .ToArray();
 
         var fechasFuente = items.Select(x => x.Fecha).ToHashSet();
@@ -141,7 +148,7 @@ public static class PlanificadorImportacionFeriados
             Items = items,
             Omitidos = omitidos,
             AusentesEnFuente = ausentes,
-            Huella = CalcularHuella(anio, items, ausentes),
+            Huella = CalcularHuella(anio, publicacion.Fuente, items, ausentes),
         };
     }
 
@@ -158,7 +165,8 @@ public static class PlanificadorImportacionFeriados
         DateOnly fecha,
         IReadOnlyList<RegistroFuenteFeriado> registros,
         IReadOnlyDictionary<DateOnly, DiaInhabil> porFecha,
-        IReadOnlyCollection<DiaInhabil> existentes
+        IReadOnlyCollection<DiaInhabil> existentes,
+        string fuente
     )
     {
         var nacionales = registros.Where(x => EsFeriadoNacional(x.Tipo)).ToArray();
@@ -185,7 +193,7 @@ public static class PlanificadorImportacionFeriados
                 .OrderBy(x => x.DiaInhabilId)
                 .FirstOrDefault();
 
-        var (estado, motivo) = Clasificar(fecha, descripcion, existente);
+        var (estado, motivo) = Clasificar(fecha, descripcion, existente, fuente);
 
         if (categoria == CategoriaImportacionFeriado.RequiereRevision)
         {
@@ -207,7 +215,8 @@ public static class PlanificadorImportacionFeriados
     private static (EstadoImportacionFeriado Estado, string? Motivo) Clasificar(
         DateOnly fecha,
         string descripcion,
-        DiaInhabil? existente
+        DiaInhabil? existente,
+        string fuente
     )
     {
         if (existente is null)
@@ -231,9 +240,15 @@ public static class PlanificadorImportacionFeriados
             );
         }
 
+        // Un importado desde otra fuente conserva su descripción y su procedencia:
+        // cambiar de proveedor no reescribe lo ya importado (cada fuente redacta distinto).
+        var deOtraFuente = existente.Origen == OrigenDiaInhabil.FeriadoNacional
+            && !string.Equals(existente.Fuente, fuente, StringComparison.OrdinalIgnoreCase);
+
         if (
             existente.Origen == OrigenDiaInhabil.FeriadoNacional
             && !existente.ModificadoManualmente
+            && !deOtraFuente
             && existente.Descripcion != descripcion
         )
         {
@@ -249,7 +264,9 @@ public static class PlanificadorImportacionFeriados
                 EstadoImportacionFeriado.Existente,
                 existente.Origen == OrigenDiaInhabil.Manual
                     ? "Ya hay un día inhábil manual en esta fecha; se conserva su descripción."
-                    : "El registro tiene cambios manuales; se conserva su descripción."
+                    : existente.ModificadoManualmente
+                        ? "El registro tiene cambios manuales; se conserva su descripción."
+                        : $"Importado antes desde {FuentesFeriados.Nombre(existente.Fuente ?? "otra fuente")}; se conserva su descripción y su procedencia."
             );
         }
 
@@ -263,7 +280,7 @@ public static class PlanificadorImportacionFeriados
             .Distinct()
             .ToArray();
 
-        if (tipos.All(x => x == "turistico"))
+        if (tipos.All(x => x is "turistico" or "puente"))
         {
             return "Día no laborable con fines turísticos: no es feriado nacional. Importarlo solo si el fuero lo declara inhábil.";
         }
@@ -276,14 +293,17 @@ public static class PlanificadorImportacionFeriados
         return $"Tipo {string.Join(", ", tipos.Select(x => $"'{x}'"))} no reconocido como feriado nacional (puede ser de alcance regional). Revisar antes de importar.";
     }
 
+    // v2 incluye la fuente: la misma lista publicada por otro proveedor es otra vista
+    // previa, así que su confirmación queda registrada con la fuente nueva.
     private static string CalcularHuella(
         int anio,
+        string fuente,
         IReadOnlyList<ItemPlanImportacionFeriado> items,
         IReadOnlyList<DiaInhabil> ausentes
     )
     {
         var texto = new StringBuilder();
-        texto.Append("v1|").Append(anio).Append('\n');
+        texto.Append("v2|").Append(fuente).Append('|').Append(anio).Append('\n');
 
         foreach (var item in items)
         {
@@ -328,6 +348,7 @@ public static class PlanificadorImportacionFeriados
             .Append('|').Append(registro.Activo)
             .Append('|').Append((int)registro.Origen)
             .Append('|').Append(registro.ModificadoManualmente)
+            .Append('|').Append(registro.Fuente)
             .Append('|').Append(registro.Descripcion);
     }
 }

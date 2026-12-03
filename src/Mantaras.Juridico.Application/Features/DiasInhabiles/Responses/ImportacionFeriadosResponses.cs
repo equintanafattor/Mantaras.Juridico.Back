@@ -28,6 +28,10 @@ public sealed class VistaPreviaImportacionFeriadosResponse
 
     public DateTime? UltimaSincronizacion { get; set; }
 
+    // Fuente de la última sincronización guardada del año (puede ser el proveedor
+    // anterior). null si el año nunca se importó.
+    public FuenteFeriadosResponse? FuenteUltimaSincronizacion { get; set; }
+
     public ResumenImportacionFeriadosResponse Resumen { get; set; } = null!;
 
     // Solo feriados nacionales: es lo que se aplica al confirmar.
@@ -137,8 +141,9 @@ public sealed class EstadoCalendarioFeriadosResponse
 {
     public int Anio { get; set; }
 
-    // true solo si el año se importó desde la fuente oficial. Las fechas
-    // manuales no alcanzan para considerarlo cargado.
+    // true si se confirmó al menos una importación del año desde cualquiera de las
+    // fuentes admitidas (argentina.gob.ar o ArgentinaDatos). Las fechas manuales
+    // no alcanzan para considerarlo cargado.
     public bool CalendarioCargado { get; set; }
 
     public FuenteFeriadosResponse? Fuente { get; set; }
@@ -156,6 +161,33 @@ public sealed class EstadoCalendarioFeriadosResponse
     public int FeriadosImportadosActivos { get; set; }
 
     public int DiasManualesActivos { get; set; }
+
+    // Todas las confirmaciones aplicadas, de la más reciente a la más antigua, cada
+    // una con su fuente original. Fuente y fechas de arriba son las de la primera fila.
+    public IReadOnlyCollection<SincronizacionFeriadosResponse> Sincronizaciones { get; set; } =
+        Array.Empty<SincronizacionFeriadosResponse>();
+}
+
+public sealed class SincronizacionFeriadosResponse
+{
+    public FuenteFeriadosResponse Fuente { get; set; } = null!;
+
+    // null si la fuente no la informa (ArgentinaDatos no la informa).
+    public DateTime? FechaPublicacionFuente { get; set; }
+
+    public DateTime FechaSincronizacion { get; set; }
+
+    public string? UsuarioSincronizacion { get; set; }
+
+    public int Creados { get; set; }
+
+    public int Actualizados { get; set; }
+
+    public int Existentes { get; set; }
+
+    public int Conflictos { get; set; }
+
+    public int RevisionIncluidos { get; set; }
 }
 
 public sealed class AdvertenciaCalendarioResponse

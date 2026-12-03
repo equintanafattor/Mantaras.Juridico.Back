@@ -65,12 +65,15 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
             new VistaPreviaImportacionFeriadosResponse
             {
                 Anio = anio,
-                Fuente = MapearFuente(publicacion.Value!.Url),
+                Fuente = MapearFuente(publicacion.Value!.Fuente, publicacion.Value.Url),
                 FechaPublicacionFuente = publicacion.Value.FechaPublicacion,
                 ConsultadoEn = DateTime.UtcNow,
                 Huella = plan.Huella,
                 CalendarioCargado = calendario is not null,
                 UltimaSincronizacion = calendario?.FechaSincronizacion,
+                FuenteUltimaSincronizacion = calendario is null
+                    ? null
+                    : MapearFuente(calendario.Fuente, calendario.UrlFuente),
                 Resumen = new ResumenImportacionFeriadosResponse
                 {
                     Nuevos = Contar(nacionales, EstadoImportacionFeriado.Nuevo),
@@ -154,13 +157,19 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
             anio,
             cancellationToken
         );
+        var sincronizaciones = await _repository.ObtenerSincronizacionesAsync(
+            anio,
+            cancellationToken
+        );
 
         return Result<EstadoCalendarioFeriadosResponse>.Success(
             new EstadoCalendarioFeriadosResponse
             {
                 Anio = anio,
                 CalendarioCargado = calendario is not null,
-                Fuente = calendario is null ? null : MapearFuente(calendario.UrlFuente),
+                Fuente = calendario is null
+                    ? null
+                    : MapearFuente(calendario.Fuente, calendario.UrlFuente),
                 FechaPublicacionFuente = calendario?.FechaPublicacionFuente,
                 PrimeraSincronizacion = calendario?.FechaPrimeraSincronizacion,
                 UltimaSincronizacion = calendario?.FechaSincronizacion,
@@ -168,6 +177,20 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
                 DiasInhabilesActivos = total,
                 FeriadosImportadosActivos = importados,
                 DiasManualesActivos = manuales,
+                Sincronizaciones = sincronizaciones
+                    .Select(x => new SincronizacionFeriadosResponse
+                    {
+                        Fuente = MapearFuente(x.Fuente, x.UrlFuente),
+                        FechaPublicacionFuente = x.FechaPublicacionFuente,
+                        FechaSincronizacion = x.FechaSincronizacion,
+                        UsuarioSincronizacion = x.UsuarioSincronizacion,
+                        Creados = x.Creados,
+                        Actualizados = x.Actualizados,
+                        Existentes = x.Existentes,
+                        Conflictos = x.Conflictos,
+                        RevisionIncluidos = x.RevisionIncluidos,
+                    })
+                    .ToArray(),
             }
         );
     }
@@ -261,7 +284,7 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
                         Fecha = item.Fecha,
                         Descripcion = item.Descripcion,
                         Origen = OrigenDiaInhabil.FeriadoNacional,
-                        Fuente = _fuente.Codigo,
+                        Fuente = publicacion.Value!.Fuente,
                         FechaFuente = item.Fecha,
                         FechaSincronizacion = ahora,
                         Activo = true,
@@ -293,7 +316,7 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
             await _repository.AgregarCalendarioAsync(calendario, cancellationToken);
         }
 
-        calendario.Fuente = _fuente.Codigo;
+        calendario.Fuente = publicacion.Value!.Fuente;
         calendario.UrlFuente = publicacion.Value!.Url;
         calendario.FechaPublicacionFuente = publicacion.Value.FechaPublicacion;
         calendario.FechaSincronizacion = ahora;
@@ -304,6 +327,24 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
         calendario.Existentes = Contar(aplicar, EstadoImportacionFeriado.Existente);
         calendario.Conflictos = Contar(aplicar, EstadoImportacionFeriado.Conflicto);
         calendario.RevisionIncluidos = fechasRevision.Length;
+        calendario.Sincronizaciones.Add(
+            new SincronizacionCalendarioFeriados
+            {
+                Anio = anio,
+                Calendario = calendario,
+                Fuente = calendario.Fuente,
+                UrlFuente = calendario.UrlFuente,
+                FechaPublicacionFuente = calendario.FechaPublicacionFuente,
+                FechaSincronizacion = ahora,
+                UsuarioSincronizacion = calendario.UsuarioSincronizacion,
+                ClaveConfirmacion = claveConfirmacion,
+                Creados = calendario.Creados,
+                Actualizados = calendario.Actualizados,
+                Existentes = calendario.Existentes,
+                Conflictos = calendario.Conflictos,
+                RevisionIncluidos = calendario.RevisionIncluidos,
+            }
+        );
 
         // Todo en un único SaveChanges: si falla, no queda una importación a medias.
         await _repository.GuardarImportacionAsync(cancellationToken);
@@ -351,20 +392,22 @@ public sealed class ImportacionFeriadosService : IImportacionFeriadosService
         EstadoImportacionFeriado estado
     ) => items.Count(x => x.Estado == estado);
 
-    private FuenteFeriadosResponse MapearFuente(string url) => new()
+    // Siempre con el código guardado: un calendario importado con el proveedor anterior
+    // se sigue mostrando con su fuente original.
+    private static FuenteFeriadosResponse MapearFuente(string codigo, string url) => new()
     {
-        Codigo = _fuente.Codigo,
-        Nombre = _fuente.Nombre,
+        Codigo = codigo,
+        Nombre = FuentesFeriados.Nombre(codigo),
         Url = url,
     };
 
-    private ConfirmacionImportacionFeriadosResponse MapearConfirmacion(
+    private static ConfirmacionImportacionFeriadosResponse MapearConfirmacion(
         CalendarioFeriadosImportado calendario,
         bool yaAplicada
     ) => new()
     {
         Anio = calendario.Anio,
-        Fuente = MapearFuente(calendario.UrlFuente),
+        Fuente = MapearFuente(calendario.Fuente, calendario.UrlFuente),
         Creados = calendario.Creados,
         Actualizados = calendario.Actualizados,
         Existentes = calendario.Existentes,

@@ -61,6 +61,12 @@ public interface IDiaInhabilRepository
         CancellationToken cancellationToken = default
     );
 
+    // Historial de confirmaciones del año, de la más reciente a la más antigua.
+    Task<IReadOnlyCollection<SincronizacionCalendarioFeriados>> ObtenerSincronizacionesAsync(
+        int anio,
+        CancellationToken cancellationToken = default
+    );
+
     Task<(int Total, int Importados, int Manuales)> ContarActivosPorOrigenAsync(
         int anio,
         CancellationToken cancellationToken = default

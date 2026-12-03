@@ -13,7 +13,13 @@ public sealed class FeriadosNacionalesOptions
 {
     public const string SectionName = "FeriadosNacionales";
 
-    // Recurso anual del dataset jgm-feriados-nacionales. Que exista un año no
+    // Código de FuentesFeriados del proveedor que se consulta. Por defecto ArgentinaDatos;
+    // "argentina.gob.ar" vuelve al proveedor anterior.
+    public string Proveedor { get; set; } = FuentesFeriados.ArgentinaDatos;
+
+    public ArgentinaDatosOptions ArgentinaDatos { get; set; } = new();
+
+    // Proveedor anterior. Recurso anual del dataset jgm-feriados-nacionales. Que exista un año no
     // garantiza que exista el siguiente: un 404 se informa como AnioNoDisponible.
     public string UrlPlantilla { get; set; } =
         "https://www.argentina.gob.ar/sites/default/files/holidays-{anio}-es.json";
@@ -21,6 +27,15 @@ public sealed class FeriadosNacionalesOptions
     public int TimeoutSegundos { get; set; } = 15;
 }
 
+public sealed class ArgentinaDatosOptions
+{
+    // https://argentinadatos.com/docs/operations/get-feriados
+    public string UrlPlantilla { get; set; } =
+        "https://api.argentinadatos.com/v1/feriados/{anio}";
+}
+
+// Proveedor anterior. Ya no se registra por defecto (ver FuenteFeriadosArgentinaDatos):
+// queda disponible con FeriadosNacionales:Proveedor = "argentina.gob.ar".
 // Lee el calendario anual publicado en argentina.gob.ar (schema.org Dataset con
 // mainEntity.itemListElement[].item = Event). La lectura es estricta: ante
 // cualquier registro ilegible se descarta toda la publicación.
@@ -49,9 +64,9 @@ public sealed class FuenteFeriadosArgentinaGobAr : IFuenteFeriadosNacionales
         httpClient.MaxResponseContentBufferSize = TamanioMaximoBytes;
     }
 
-    public string Codigo => "argentina.gob.ar";
+    public string Codigo => FuentesFeriados.ArgentinaGobAr;
 
-    public string Nombre => "Feriados nacionales - Ministerio del Interior (argentina.gob.ar)";
+    public string Nombre => FuentesFeriados.Nombre(Codigo);
 
     public string ConstruirUrl(int anio) =>
         _options.UrlPlantilla.Replace(
@@ -207,7 +222,13 @@ public sealed class FuenteFeriadosArgentinaGobAr : IFuenteFeriadosNacionales
                     ? fechaModificado.UtcDateTime
                     : null;
 
-            return new PublicacionFeriadosNacionales(anio, url, fechaPublicacion, registros);
+            return new PublicacionFeriadosNacionales(
+                anio,
+                url,
+                fechaPublicacion,
+                registros,
+                FuentesFeriados.ArgentinaGobAr
+            );
         }
         catch (Exception exception) when (
             exception is JsonException or InvalidOperationException or FormatException

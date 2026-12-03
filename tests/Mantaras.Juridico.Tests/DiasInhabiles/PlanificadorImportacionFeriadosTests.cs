@@ -87,6 +87,71 @@ public class PlanificadorImportacionFeriadosTests
         Assert.NotEqual(antes, PlanificadorImportacionFeriados.Construir(Publicacion2026, new[] { existente }).Huella);
     }
 
+    [Fact]
+    public void ArgentinaDatos_deja_los_puentes_a_revision()
+    {
+        var plan = PlanificadorImportacionFeriados.Construir(
+            Fixtures.PublicacionArgentinaDatos(2026),
+            Array.Empty<DiaInhabil>()
+        );
+
+        Assert.Equal(17, plan.FeriadosNacionales.Count());
+        var puentes = plan.RequierenRevision.ToArray();
+        Assert.Equal(
+            new[] { new DateOnly(2026, 3, 23), new DateOnly(2026, 7, 10), new DateOnly(2026, 12, 7) },
+            puentes.Select(x => x.Fecha)
+        );
+        Assert.All(puentes, x => Assert.StartsWith("Día no laborable con fines turísticos", x.Motivo));
+        Assert.Empty(plan.Omitidos);
+    }
+
+    [Fact]
+    public void Un_tipo_desconocido_queda_a_revision()
+    {
+        var publicacion = Fixtures.PublicacionArgentinaDatos(2026) with
+        {
+            Registros = Fixtures.PublicacionArgentinaDatos(2026).Registros
+                .Append(new RegistroFuenteFeriado(new DateOnly(2026, 9, 1), "Algo nuevo", "provincial"))
+                .ToArray(),
+        };
+
+        var plan = PlanificadorImportacionFeriados.Construir(publicacion, Array.Empty<DiaInhabil>());
+
+        var item = Assert.Single(plan.RequierenRevision, x => x.Fecha == new DateOnly(2026, 9, 1));
+        Assert.Contains("'provincial' no reconocido", item.Motivo);
+    }
+
+    [Fact]
+    public void Un_importado_de_otra_fuente_conserva_descripcion_y_procedencia()
+    {
+        // Importado con argentina.gob.ar ("Año Nuevo"); ArgentinaDatos publica "Año nuevo".
+        var existentes = new[]
+        {
+            Dia(1, new DateOnly(2026, 1, 1), "Año Nuevo", OrigenDiaInhabil.FeriadoNacional),
+            Dia(2, new DateOnly(2026, 7, 9), "Independencia", OrigenDiaInhabil.FeriadoNacional, fuente: FuentesFeriados.ArgentinaDatos),
+        };
+
+        var plan = PlanificadorImportacionFeriados.Construir(Fixtures.PublicacionArgentinaDatos(2026), existentes);
+
+        var anioNuevo = plan.Items.Single(x => x.Fecha == new DateOnly(2026, 1, 1));
+        Assert.Equal(EstadoImportacionFeriado.Existente, anioNuevo.Estado);
+        Assert.Contains("argentina.gob.ar", anioNuevo.Motivo);
+        // De la misma fuente y sin cambios manuales: sí se actualiza.
+        Assert.Equal(EstadoImportacionFeriado.Actualizable, Estado(plan, 7, 9));
+    }
+
+    [Fact]
+    public void La_huella_incluye_la_fuente()
+    {
+        var publicacion = Fixtures.PublicacionArgentinaDatos(2026);
+        var otraFuente = publicacion with { Fuente = FuentesFeriados.ArgentinaGobAr };
+
+        Assert.NotEqual(
+            PlanificadorImportacionFeriados.Construir(publicacion, Array.Empty<DiaInhabil>()).Huella,
+            PlanificadorImportacionFeriados.Construir(otraFuente, Array.Empty<DiaInhabil>()).Huella
+        );
+    }
+
     private static EstadoImportacionFeriado Estado(PlanImportacionFeriados plan, int mes, int dia) =>
         plan.Items.Single(x => x.Fecha == new DateOnly(2026, mes, dia)).Estado;
 
@@ -97,9 +162,11 @@ public class PlanificadorImportacionFeriadosTests
         OrigenDiaInhabil origen,
         bool activo = true,
         bool modificado = false,
-        DateOnly? fechaFuente = null
+        DateOnly? fechaFuente = null,
+        string fuente = FuentesFeriados.ArgentinaGobAr
     ) => new()
     {
+        Fuente = origen == OrigenDiaInhabil.FeriadoNacional ? fuente : null,
         DiaInhabilId = id,
         Fecha = fecha,
         Descripcion = descripcion,

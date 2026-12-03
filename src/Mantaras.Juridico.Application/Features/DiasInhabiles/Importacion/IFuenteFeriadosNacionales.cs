@@ -18,13 +18,15 @@ public interface IFuenteFeriadosNacionales
     );
 }
 
+// Fuente: código de FuentesFeriados. FechaPublicacion es null si la fuente no la informa.
 public sealed record PublicacionFeriadosNacionales(
     int Anio,
     string Url,
     DateTime? FechaPublicacion,
-    IReadOnlyList<RegistroFuenteFeriado> Registros
+    IReadOnlyList<RegistroFuenteFeriado> Registros,
+    string Fuente
 );
 
-// Tipo tal como lo publica la fuente: inamovible, trasladable, no_laborable,
-// turistico, especial...
+// Tipo tal como lo publica la fuente: inamovible, trasladable, puente (ArgentinaDatos),
+// no_laborable, turistico, especial (argentina.gob.ar)...
 public sealed record RegistroFuenteFeriado(DateOnly Fecha, string Nombre, string Tipo);

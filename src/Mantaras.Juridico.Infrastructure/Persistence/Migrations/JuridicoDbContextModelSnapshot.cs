@@ -1376,6 +1376,64 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.SincronizacionCalendarioFeriados", b =>
+                {
+                    b.Property<long>("SincronizacionCalendarioFeriadosId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("SincronizacionCalendarioFeriadosId"));
+
+                    b.Property<int>("Actualizados")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Anio")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ClaveConfirmacion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Conflictos")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Creados")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Existentes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FechaPublicacionFuente")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaSincronizacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fuente")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("RevisionIncluidos")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UrlFuente")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("UsuarioSincronizacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("SincronizacionCalendarioFeriadosId");
+
+                    b.HasIndex("Anio", "FechaSincronizacion");
+
+                    b.ToTable("SincronizacionesCalendarioFeriados", (string)null);
+                });
+
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.TipoBeneficio", b =>
                 {
                     b.Property<long>("TipoBeneficioId")
@@ -2129,6 +2187,17 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Navigation("ClienteB");
                 });
 
+            modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.SincronizacionCalendarioFeriados", b =>
+                {
+                    b.HasOne("Mantaras.Juridico.Domain.Entities.CalendarioFeriadosImportado", "Calendario")
+                        .WithMany("Sincronizaciones")
+                        .HasForeignKey("Anio")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Calendario");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<long>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<long>", null)
@@ -2178,6 +2247,11 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.CalendarioFeriadosImportado", b =>
+                {
+                    b.Navigation("Sincronizaciones");
                 });
 
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.Caso", b =>

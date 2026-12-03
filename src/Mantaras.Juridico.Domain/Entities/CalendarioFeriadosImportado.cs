@@ -10,6 +10,7 @@ public sealed class CalendarioFeriadosImportado
 
     public string UrlFuente { get; set; } = string.Empty;
 
+    // Fuente y datos de la última confirmación. Las anteriores están en Sincronizaciones.
     // dateModified publicado por la fuente, si lo informa.
     public DateTime? FechaPublicacionFuente { get; set; }
 
@@ -32,4 +33,7 @@ public sealed class CalendarioFeriadosImportado
     public int Conflictos { get; set; }
 
     public int RevisionIncluidos { get; set; }
+
+    public ICollection<SincronizacionCalendarioFeriados> Sincronizaciones { get; set; } =
+        new List<SincronizacionCalendarioFeriados>();
 }

@@ -80,6 +80,9 @@ public class JuridicoDbContext : IdentityDbContext<UsuarioIdentity, IdentityRole
     public DbSet<CalendarioFeriadosImportado> CalendariosFeriadosImportados =>
         Set<CalendarioFeriadosImportado>();
 
+    public DbSet<SincronizacionCalendarioFeriados> SincronizacionesCalendarioFeriados =>
+        Set<SincronizacionCalendarioFeriados>();
+
     public DbSet<EnvioCobroExpediente> EnviosCobroExpedientes =>
         Set<EnvioCobroExpediente>();
 

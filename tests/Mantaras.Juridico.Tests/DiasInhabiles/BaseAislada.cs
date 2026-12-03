@@ -59,7 +59,7 @@ public sealed class BaseAislada : IAsyncLifetime
     {
         await using var contexto = CrearContexto();
         await contexto.Database.ExecuteSqlRawAsync(
-            "TRUNCATE \"DiasInhabiles\", \"CalendariosFeriadosImportados\" RESTART IDENTITY;"
+            "TRUNCATE \"DiasInhabiles\", \"SincronizacionesCalendarioFeriados\", \"CalendariosFeriadosImportados\" RESTART IDENTITY;"
         );
     }
 }

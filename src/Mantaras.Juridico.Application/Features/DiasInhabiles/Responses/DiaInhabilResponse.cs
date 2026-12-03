@@ -8,6 +8,10 @@ public sealed class DiaInhabilResponse
     public bool Activo { get; set; }
     public OrigenDiaInhabil Origen { get; set; }
     public string? Fuente { get; set; }
+    // Nombre de la fuente con la que se importó el registro; null en los manuales.
+    public string? FuenteNombre { get; set; }
+    // Sitio público de esa fuente (no el recurso exacto del año); null en los manuales.
+    public string? FuenteUrl { get; set; }
     public DateOnly? FechaFuente { get; set; }
     public DateTime? FechaSincronizacion { get; set; }
     public bool ModificadoManualmente { get; set; }

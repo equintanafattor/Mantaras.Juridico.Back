@@ -164,12 +164,37 @@ public static class DependencyInjection
         services.Configure<FeriadosNacionalesOptions>(
             configuration.GetSection(FeriadosNacionalesOptions.SectionName)
         );
-        services.AddHttpClient<IFuenteFeriadosNacionales, FuenteFeriadosArgentinaGobAr>(
-            (serviceProvider, httpClient) => FuenteFeriadosArgentinaGobAr.Configurar(
-                httpClient,
-                serviceProvider.GetRequiredService<IOptions<FeriadosNacionalesOptions>>().Value
-            )
-        );
+        // ArgentinaDatos por defecto. El proveedor anterior queda solo como vuelta atrás.
+        var proveedorFeriados = configuration
+            .GetSection(FeriadosNacionalesOptions.SectionName)
+            .Get<FeriadosNacionalesOptions>()?.Proveedor
+            ?? FuentesFeriados.ArgentinaDatos;
+
+        if (string.Equals(proveedorFeriados, FuentesFeriados.ArgentinaGobAr, StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddHttpClient<IFuenteFeriadosNacionales, FuenteFeriadosArgentinaGobAr>(
+                (serviceProvider, httpClient) => FuenteFeriadosArgentinaGobAr.Configurar(
+                    httpClient,
+                    serviceProvider.GetRequiredService<IOptions<FeriadosNacionalesOptions>>().Value
+                )
+            );
+        }
+        else if (string.Equals(proveedorFeriados, FuentesFeriados.ArgentinaDatos, StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddHttpClient<IFuenteFeriadosNacionales, FuenteFeriadosArgentinaDatos>(
+                (serviceProvider, httpClient) => FuenteFeriadosArgentinaDatos.Configurar(
+                    httpClient,
+                    serviceProvider.GetRequiredService<IOptions<FeriadosNacionalesOptions>>().Value
+                )
+            );
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"FeriadosNacionales:Proveedor '{proveedorFeriados}' no es válido. Valores admitidos: "
+                + $"'{FuentesFeriados.ArgentinaDatos}' o '{FuentesFeriados.ArgentinaGobAr}'."
+            );
+        }
         services.AddScoped<ITipoEntradaAgendaRepository, TipoEntradaAgendaRepository>();
         services.AddScoped<
             IRecordatoriosAgendaRepository,

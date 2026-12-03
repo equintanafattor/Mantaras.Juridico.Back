@@ -154,7 +154,7 @@ public class DiasInhabilesController : ControllerBase
         return NoContent();
     }
 
-    // Consulta la fuente oficial y compara con lo guardado. No modifica datos.
+    // Consulta la fuente de feriados configurada y compara con lo guardado. No modifica datos.
     [HttpGet("importacion-nacional/{anio:int}/vista-previa")]
     [ProducesResponseType(typeof(VistaPreviaImportacionFeriadosResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]

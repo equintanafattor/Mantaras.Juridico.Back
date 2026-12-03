@@ -136,7 +136,7 @@ Para vínculos y horas no hay migraciones.
 }
 ```
 
-Todos son valores por defecto, así que no hace falta configurar nada. `"Proveedor": "argentina.gob.ar"` vuelve al proveedor anterior, que usa `FeriadosNacionales:UrlPlantilla`. Un valor inválido impide arrancar la API.
+Son los valores por defecto y además quedan explícitos en `src/Mantaras.Juridico.Api/appsettings.json`, que ya no apunta a argentina.gob.ar. No hace falta ninguna variable en Railway. `"Proveedor": "argentina.gob.ar"` vuelve al proveedor anterior, que usa `FeriadosNacionales:UrlPlantilla`. Un valor inválido impide arrancar la API.
 
 ## Verificado (base aislada `mantaras_juridico_test_relaciones`)
 

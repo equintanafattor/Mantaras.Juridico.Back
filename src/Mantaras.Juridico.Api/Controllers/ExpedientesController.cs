@@ -84,10 +84,10 @@ public sealed class ExpedientesController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(
-        typeof(PagedResponse<ExpedienteResponse>),
+        typeof(PagedResponse<ExpedienteListadoResponse>),
         StatusCodes.Status200OK
     )]
-    public async Task<ActionResult<PagedResponse<ExpedienteResponse>>> Buscar(
+    public async Task<ActionResult<PagedResponse<ExpedienteListadoResponse>>> Buscar(
         [FromQuery] BuscarExpedientesRequest request,
         CancellationToken cancellationToken
     )
@@ -159,6 +159,59 @@ public sealed class ExpedientesController : ControllerBase
         }
 
         return Ok(result.Value);
+    }
+
+    // Agrega un judicial existente a un administrativo sin reemplazar sus otros vínculos.
+    // 201 si se creó el vínculo; 200 si ya existía (no se duplica ni se modifica nada).
+    [HttpPost("~/api/casos/{casoId:long}/expedientes/{expedienteId:long}")]
+    [ProducesResponseType(
+        typeof(VinculoCasoExpedienteResponse),
+        StatusCodes.Status201Created
+    )]
+    [ProducesResponseType(
+        typeof(VinculoCasoExpedienteResponse),
+        StatusCodes.Status200OK
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status400BadRequest
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status404NotFound
+    )]
+    public async Task<ActionResult<VinculoCasoExpedienteResponse>> VincularCaso(
+        long casoId,
+        long expedienteId,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await _expedientesService.VincularCasoAsync(
+            casoId,
+            expedienteId,
+            cancellationToken
+        );
+
+        if (result.IsFailure)
+        {
+            var errorResponse = CrearErrorResponse(result.Errors);
+
+            if (ContieneError(
+                result.Errors,
+                ExpedienteErrors.NoEncontrado
+            ))
+            {
+                return NotFound(errorResponse);
+            }
+
+            return BadRequest(errorResponse);
+        }
+
+        var vinculo = result.Value!;
+
+        return vinculo.Creado
+            ? CreatedAtAction(nameof(ObtenerPorId), new { expedienteId }, vinculo)
+            : Ok(vinculo);
     }
 
     [HttpPatch("{expedienteId:long}/quitar-de-cobro")]

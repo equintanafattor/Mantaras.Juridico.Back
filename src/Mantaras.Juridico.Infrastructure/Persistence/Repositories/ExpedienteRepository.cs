@@ -89,6 +89,11 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             .Include(x => x.Casos)
                 .ThenInclude(x => x.Caso)
                     .ThenInclude(x => x.TipoBeneficio)
+            // Clientes de los casos para resolver el cliente principal, en la misma consulta.
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.Clientes)
+                        .ThenInclude(x => x.Cliente)
             .Include(x => x.EnviosCobro.Where(envio => envio.Activo))
                 .ThenInclude(x => x.AgendaGeneracionRegla)
                     .ThenInclude(x => x.EntradaAgenda)
@@ -231,6 +236,24 @@ public sealed class ExpedienteRepository : IExpedienteRepository
                     ON generacion."AgendaGeneracionReglaId" = envio."AgendaGeneracionReglaId"
                 WHERE envio."ExpedienteId" = {expedienteId} AND envio."Activo"
             )
+            FOR NO KEY UPDATE
+            """
+        );
+    }
+
+    public Task<ITransaccion> IniciarVinculoCasoAsync(
+        long casoId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        // NO KEY UPDATE no choca con el KEY SHARE de las claves foráneas,
+        // pero sí con otro vínculo sobre el mismo administrativo.
+        return TransaccionConBloqueo.IniciarAsync(
+            _dbContext,
+            cancellationToken,
+            $"""
+            SELECT 1 FROM "Casos"
+            WHERE "CasoId" = {casoId}
             FOR NO KEY UPDATE
             """
         );

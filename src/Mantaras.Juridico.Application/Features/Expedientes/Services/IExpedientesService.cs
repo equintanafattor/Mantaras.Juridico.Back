@@ -17,7 +17,7 @@ public interface IExpedientesService
         CancellationToken cancellationToken = default
     );
 
-    Task<PagedResponse<ExpedienteResponse>> BuscarAsync(
+    Task<PagedResponse<ExpedienteListadoResponse>> BuscarAsync(
         BuscarExpedientesRequest request,
         CancellationToken cancellationToken = default
     );
@@ -25,6 +25,14 @@ public interface IExpedientesService
     Task<Result<ExpedienteResponse>> ActualizarAsync(
         long expedienteId,
         ActualizarExpedienteRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    // Agrega un administrativo al judicial sin tocar sus otros vínculos ni sus datos.
+    // Repetirlo no duplica el vínculo: devuelve Creado = false.
+    Task<Result<VinculoCasoExpedienteResponse>> VincularCasoAsync(
+        long casoId,
+        long expedienteId,
         CancellationToken cancellationToken = default
     );
 

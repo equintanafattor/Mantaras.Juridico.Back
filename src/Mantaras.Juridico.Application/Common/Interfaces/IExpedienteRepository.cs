@@ -64,6 +64,13 @@ public interface IExpedienteRepository
         CancellationToken cancellationToken = default
     );
 
+    // Abre una transacción y bloquea el administrativo: los vínculos simultáneos
+    // con el mismo administrativo se ordenan. Hay que leer los datos después.
+    Task<ITransaccion> IniciarVinculoCasoAsync(
+        long casoId,
+        CancellationToken cancellationToken = default
+    );
+
     // Lanza RegistroConcurrenteException si un índice único del seguimiento de cobro rechaza el guardado.
     Task GuardarCambiosAsync(
         CancellationToken cancellationToken = default

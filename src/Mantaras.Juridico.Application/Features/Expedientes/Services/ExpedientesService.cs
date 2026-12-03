@@ -149,7 +149,7 @@ public sealed class ExpedientesService : IExpedientesService
             : Result<ExpedienteDetalleResponse>.Success(MapearDetalleResponse(expediente));
     }
 
-    public async Task<PagedResponse<ExpedienteResponse>> BuscarAsync(
+    public async Task<PagedResponse<ExpedienteListadoResponse>> BuscarAsync(
         BuscarExpedientesRequest request,
         CancellationToken cancellationToken = default
     )
@@ -172,9 +172,17 @@ public sealed class ExpedientesService : IExpedientesService
             cancellationToken
         );
 
-        return new PagedResponse<ExpedienteResponse>
+        return new PagedResponse<ExpedienteListadoResponse>
         {
-            Items = expedientes.Select(MapearResponse).ToArray(),
+            Items = expedientes
+                .Select(expediente =>
+                {
+                    var item = Mapear<ExpedienteListadoResponse>(expediente);
+                    (item.Clientes, item.ClientePrincipalId) =
+                        ClientesExpedienteCobro.Resolver(expediente);
+                    return item;
+                })
+                .ToArray(),
             Page = request.Page,
             PageSize = request.PageSize,
             TotalItems = totalItems,
@@ -471,6 +479,114 @@ public sealed class ExpedientesService : IExpedientesService
             MapearEnvioCobro(expediente, ObtenerFechaActual())!
         );
     }
+
+    public async Task<Result<VinculoCasoExpedienteResponse>> VincularCasoAsync(
+        long casoId,
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            return await VincularCasoUnaVezAsync(casoId, expedienteId, cancellationToken);
+        }
+        catch (RegistroConcurrenteException)
+        {
+            // Un guardado simultáneo que no pasó por el bloqueo (por ejemplo, una edición
+            // completa del judicial) creó el mismo vínculo: se relee y se informa que ya existía.
+            _expedienteRepository.DescartarCambios();
+            return await VincularCasoUnaVezAsync(casoId, expedienteId, cancellationToken);
+        }
+    }
+
+    private async Task<Result<VinculoCasoExpedienteResponse>> VincularCasoUnaVezAsync(
+        long casoId,
+        long expedienteId,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var transaccion = await _expedienteRepository.IniciarVinculoCasoAsync(
+            casoId,
+            cancellationToken
+        );
+
+        var expediente = await _expedienteRepository.ObtenerPorIdAsync(
+            expedienteId,
+            cancellationToken
+        );
+
+        if (expediente is null)
+        {
+            return Result<VinculoCasoExpedienteResponse>.Failure(ExpedienteErrors.NoEncontrado);
+        }
+
+        // Mismas validaciones que la edición completa del judicial.
+        var casos = await _casoRepository.ObtenerActivosPorIdsAsync(
+            new[] { casoId },
+            cancellationToken
+        );
+
+        var caso = casos.SingleOrDefault();
+
+        if (caso is null)
+        {
+            return Result<VinculoCasoExpedienteResponse>.Failure(
+                ExpedienteErrors.CasoNoEncontradoOInactivo
+            );
+        }
+
+        if (expediente.Casos.Any(x => x.CasoId == casoId))
+        {
+            return Result<VinculoCasoExpedienteResponse>.Success(
+                MapearVinculo(casoId, expediente, creado: false)
+            );
+        }
+
+        if (
+            expediente.TipoExpediente == TipoExpediente.Principal
+            && await _expedienteRepository.ExistePrincipalAsync(
+                new[] { casoId },
+                expedienteId,
+                cancellationToken
+            )
+        )
+        {
+            return Result<VinculoCasoExpedienteResponse>.Failure(
+                ExpedienteErrors.PrincipalDuplicado
+            );
+        }
+
+        // Solo se inserta la fila del vínculo: los datos y la auditoría del judicial no cambian.
+        expediente.Casos.Add(
+            new CasoExpediente
+            {
+                CasoId = caso.CasoId,
+                ExpedienteId = expediente.ExpedienteId,
+                Caso = caso,
+                Expediente = expediente,
+            }
+        );
+
+        await _expedienteRepository.GuardarCambiosAsync(cancellationToken);
+        await transaccion.ConfirmarAsync(cancellationToken);
+
+        return Result<VinculoCasoExpedienteResponse>.Success(
+            MapearVinculo(casoId, expediente, creado: true)
+        );
+    }
+
+    private static VinculoCasoExpedienteResponse MapearVinculo(
+        long casoId,
+        Expediente expediente,
+        bool creado
+    ) =>
+        new()
+        {
+            CasoId = casoId,
+            ExpedienteId = expediente.ExpedienteId,
+            Creado = creado,
+            Expediente = MapearResponse(expediente),
+        };
 
     public async Task<Result<bool>> DarDeBajaAsync(
         long expedienteId,
@@ -810,9 +926,13 @@ public sealed class ExpedientesService : IExpedientesService
         };
     }
 
-    private static ExpedienteResponse MapearResponse(Expediente expediente)
+    private static ExpedienteResponse MapearResponse(Expediente expediente) =>
+        Mapear<ExpedienteResponse>(expediente);
+
+    private static T Mapear<T>(Expediente expediente)
+        where T : ExpedienteResponse, new()
     {
-        return new ExpedienteResponse
+        return new T
         {
             ExpedienteId = expediente.ExpedienteId,
             Casos = MapearCasos(expediente),

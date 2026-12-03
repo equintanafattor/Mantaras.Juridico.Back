@@ -2,7 +2,8 @@ using Mantaras.Juridico.Domain.Enums;
 
 namespace Mantaras.Juridico.Application.Features.Expedientes.Responses;
 
-public sealed class ExpedienteResponse
+// No sellada: el listado devuelve ExpedienteListadoResponse, que agrega los clientes.
+public class ExpedienteResponse
 {
     public long ExpedienteId { get; set; }
 

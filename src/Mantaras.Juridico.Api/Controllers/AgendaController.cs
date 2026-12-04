@@ -221,6 +221,82 @@ public sealed class AgendaController : ControllerBase
         return Ok(result.Value);
     }
 
+    // Cambia la fecha y deja la entrada en Pendiente en una sola operación.
+    [HttpPost("{entradaAgendaId:long}/posponer")]
+    [ProducesResponseType(
+        typeof(EntradaAgendaResponse),
+        StatusCodes.Status200OK
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status400BadRequest
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status404NotFound
+    )]
+    public async Task<ActionResult<EntradaAgendaResponse>> Posponer(
+        long entradaAgendaId,
+        [FromBody] PosponerEntradaAgendaRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await _agendaService.PosponerAsync(
+            entradaAgendaId,
+            request,
+            cancellationToken
+        );
+
+        if (result.IsFailure)
+        {
+            var errorResponse = CrearErrorResponse(result.Errors);
+
+            return ContieneError(result.Errors, AgendaErrors.NoEncontrada)
+                ? NotFound(errorResponse)
+                : BadRequest(errorResponse);
+        }
+
+        return Ok(result.Value);
+    }
+
+    // Cómo quedaría la entrada al posponerla. Valida igual que el POST y no guarda nada.
+    [HttpGet("{entradaAgendaId:long}/posponer/vista-previa")]
+    [ProducesResponseType(
+        typeof(PosponerVistaPreviaResponse),
+        StatusCodes.Status200OK
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status400BadRequest
+    )]
+    [ProducesResponseType(
+        typeof(ApiErrorResponse),
+        StatusCodes.Status404NotFound
+    )]
+    public async Task<ActionResult<PosponerVistaPreviaResponse>> VistaPreviaPosponer(
+        long entradaAgendaId,
+        [FromQuery] PosponerEntradaAgendaRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await _agendaService.VistaPreviaPosponerAsync(
+            entradaAgendaId,
+            request,
+            cancellationToken
+        );
+
+        if (result.IsFailure)
+        {
+            var errorResponse = CrearErrorResponse(result.Errors);
+
+            return ContieneError(result.Errors, AgendaErrors.NoEncontrada)
+                ? NotFound(errorResponse)
+                : BadRequest(errorResponse);
+        }
+
+        return Ok(result.Value);
+    }
+
     private ActionResult CrearErrorAlta(IReadOnlyCollection<Error> errors)
     {
         var errorResponse = CrearErrorResponse(errors);

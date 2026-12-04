@@ -114,6 +114,41 @@ public static class AgendaErrors
         "No se puede reabrir este seguimiento porque el expediente fue retirado de cobro."
     );
 
+    public static readonly Error PosponerSeguimientoCobro = new(
+        "Agenda.PosponerSeguimientoCobro",
+        "Los seguimientos de cobro no se pueden posponer. Para cambiar su fecha, edite la entrada."
+    );
+
+    public static readonly Error PosponerGeneradaPorRegla = new(
+        "Agenda.PosponerGeneradaPorRegla",
+        "Las entradas generadas por una regla no se pueden posponer. Para cambiar su fecha, edite la entrada."
+    );
+
+    public static readonly Error PosponerFechaPasada = new(
+        "Agenda.PosponerFechaPasada",
+        "La nueva fecha no puede ser anterior a hoy."
+    );
+
+    public static readonly Error PosponerFechaNoPosterior = new(
+        "Agenda.PosponerFechaNoPosterior",
+        "La nueva fecha tiene que ser posterior a la fecha actual de la entrada."
+    );
+
+    public static readonly Error PosponerEntradaCerrada = new(
+        "Agenda.PosponerEntradaCerrada",
+        "Solo se pueden posponer entradas pendientes, en curso o pospuestas."
+    );
+
+    public static readonly Error PosponerPosteriorAlVencimiento = new(
+        "Agenda.PosponerPosteriorAlVencimiento",
+        "La nueva fecha queda después del vencimiento de la entrada. Para cambiar el vencimiento, edite la entrada."
+    );
+
+    public static readonly Error PosponerFechaFueraDeRango = new(
+        "Agenda.PosponerFechaFueraDeRango",
+        "La nueva fecha deja otras fechas de la entrada fuera del rango permitido."
+    );
+
     public static Error TransicionEstadoInvalida(
         EstadoEntradaAgenda estadoActual,
         EstadoEntradaAgenda estadoSolicitado

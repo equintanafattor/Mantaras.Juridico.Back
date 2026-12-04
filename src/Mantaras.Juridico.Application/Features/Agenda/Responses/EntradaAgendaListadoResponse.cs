@@ -51,6 +51,11 @@ public sealed class EntradaAgendaListadoResponse
     public IReadOnlyCollection<EstadoEntradaAgenda> TransicionesPermitidas { get; set; } =
         Array.Empty<EstadoEntradaAgenda>();
 
+    // POST /api/agenda/{id}/posponer: entrada abierta, no generada por una regla y que no es
+    // un seguimiento de cobro.
+    // Puede rechazarse igual según la fecha elegida (ver Agenda.PosponerPosteriorAlVencimiento).
+    public bool PuedePosponer { get; set; }
+
     public IReadOnlyCollection<RelacionAgendaResponse> Clientes { get; set; } =
         Array.Empty<RelacionAgendaResponse>();
 

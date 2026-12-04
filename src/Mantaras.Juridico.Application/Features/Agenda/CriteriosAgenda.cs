@@ -73,6 +73,12 @@ public static class CriteriosAgenda
         );
     }
 
+    // Posponer deja la entrada en Pendiente con otra fecha. No reabre: solo aplica a entradas
+    // abiertas. Nunca a las generadas por una regla, incluidos los seguimientos de cobro
+    // (retirados o no): su fecha sale de un plazo y solo se cambia editando.
+    public static bool PuedePosponer(EstadoEntradaAgenda estado, bool retiradaDeCobro, bool generadaPorRegla) =>
+        !retiradaDeCobro && !generadaPorRegla && EstaAbierta(estado);
+
     // El seguimiento de un judicial retirado de cobro no puede pasar a un estado abierto.
     public static IReadOnlyCollection<EstadoEntradaAgenda> TransicionesPermitidas(
         EstadoEntradaAgenda estadoActual,

@@ -103,6 +103,31 @@ public sealed class AgendaRepository : IAgendaRepository
         return ids.ToHashSet();
     }
 
+    public async Task<IReadOnlyDictionary<long, bool>> ObtenerGeneradasPorReglaAsync(
+        IReadOnlyCollection<long> entradaAgendaIds,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (entradaAgendaIds.Count == 0)
+        {
+            return new Dictionary<long, bool>();
+        }
+
+        var generadas = await _dbContext.AgendaGeneracionesReglas
+            .Where(x => entradaAgendaIds.Contains(x.EntradaAgendaId))
+            .Select(x => new
+            {
+                x.EntradaAgendaId,
+                Cobro = _dbContext.EnviosCobroExpedientes
+                    .Any(e => e.AgendaGeneracionReglaId == x.AgendaGeneracionReglaId),
+            })
+            .ToListAsync(cancellationToken);
+
+        return generadas
+            .GroupBy(x => x.EntradaAgendaId)
+            .ToDictionary(g => g.Key, g => g.Any(x => x.Cobro));
+    }
+
     public Task<EntradaAgenda?> ObtenerPorClaveIdempotenciaAsync(
         string claveIdempotencia,
         CancellationToken cancellationToken = default

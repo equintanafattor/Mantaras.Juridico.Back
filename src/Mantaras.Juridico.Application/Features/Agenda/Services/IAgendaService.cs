@@ -40,4 +40,16 @@ public interface IAgendaService
         CambiarEstadoAgendaRequest request,
         CancellationToken cancellationToken = default
     );
+
+    Task<Result<EntradaAgendaResponse>> PosponerAsync(
+        long entradaAgendaId,
+        PosponerEntradaAgendaRequest request,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<Result<PosponerVistaPreviaResponse>> VistaPreviaPosponerAsync(
+        long entradaAgendaId,
+        PosponerEntradaAgendaRequest request,
+        CancellationToken cancellationToken = default
+    );
 }

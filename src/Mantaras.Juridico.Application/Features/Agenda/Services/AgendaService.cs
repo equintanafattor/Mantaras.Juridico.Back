@@ -361,13 +361,19 @@ public sealed class AgendaService : IAgendaService
             cancellationToken
         );
 
+        var generadas = await _agendaRepository.ObtenerGeneradasPorReglaAsync(
+            entradas.Select(x => x.EntradaAgendaId).ToArray(),
+            cancellationToken
+        );
+
         return new PagedResponse<EntradaAgendaListadoResponse>
         {
             Items = entradas
                 .Select(x => EntradaAgendaMapper.MapearListado(
                     x,
                     nombresResponsables,
-                    retiradas.Contains(x.EntradaAgendaId)
+                    retiradas.Contains(x.EntradaAgendaId),
+                    generadas.ContainsKey(x.EntradaAgendaId)
                 ))
                 .ToArray(),
             Page = request.Page,
@@ -423,6 +429,270 @@ public sealed class AgendaService : IAgendaService
         await transaccion.ConfirmarAsync(cancellationToken);
 
         return await ResponderAsync(entrada.EntradaAgendaId, cancellationToken);
+    }
+
+    // Posponer: cambia la fecha y deja la entrada en Pendiente. Qué fecha se mueve:
+    // - Con vencimiento y clase Vencimiento (o sin clase): el vencimiento. Inicio y fin se
+    //   desplazan los mismos días, para conservar la anticipación y la duración.
+    // - En los demás casos: el inicio. El fin se desplaza igual (duración del evento) y el
+    //   vencimiento no se mueve: si quedara antes del nuevo inicio, se rechaza.
+    // - Sin fecha: se le asigna la fecha, sin horas, y se crean los avisos de la categoría.
+    // La nueva fecha no puede ser anterior a hoy (Argentina) y tiene que ser posterior a la
+    // que se cambia. Los avisos activos no vistos se desplazan los mismos días, con su hora
+    // local y su origen; los vistos no se tocan. Editar no mueve avisos: esto es solo de Posponer.
+    // No aplica a entradas generadas por una regla ni a seguimientos de cobro.
+    public async Task<Result<EntradaAgendaResponse>> PosponerAsync(
+        long entradaAgendaId,
+        PosponerEntradaAgendaRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        // Bloquea la entrada antes de leerla, como el cambio de estado y el retiro de cobro.
+        await using var transaccion = await _agendaRepository.IniciarCambioEstadoAsync(
+            entradaAgendaId,
+            cancellationToken
+        );
+
+        var planificacion = await PlanificarPosponerAsync(entradaAgendaId, request.Fecha!.Value, cancellationToken);
+
+        if (planificacion.IsFailure)
+        {
+            return Result<EntradaAgendaResponse>.Failure(planificacion.Errors);
+        }
+
+        var plan = planificacion.Value!;
+        var entrada = plan.Entrada;
+        var ahora = DateTime.UtcNow;
+
+        // Misma validación de transición y auditoría que el cambio de estado.
+        var error = CambioEstadoAgenda.Aplicar(
+            entrada,
+            EstadoEntradaAgenda.Pendiente,
+            retiradaDeCobro: false,
+            ahora,
+            _currentUser.Usuario
+        );
+
+        if (error is not null)
+        {
+            return Result<EntradaAgendaResponse>.Failure(error);
+        }
+
+        entrada.FechaInicio = plan.FechaInicio;
+        entrada.FechaFin = plan.FechaFin;
+        entrada.FechaVencimiento = plan.FechaVencimiento;
+        entrada.FechaModificacion = ahora;
+        entrada.UsuarioModificacion = _currentUser.Usuario;
+
+        foreach (var (aviso, fechaProgramadaUtc) in plan.AvisosAMover)
+        {
+            aviso.FechaProgramadaUtc = fechaProgramadaUtc;
+            aviso.FechaModificacion = ahora;
+            aviso.UsuarioModificacion = _currentUser.Usuario;
+        }
+
+        // Primera fecha: se crean los avisos de la categoría, como al editar.
+        if (plan.Campo == CampoPospuestoAgenda.SinFecha)
+        {
+            RecordatoriosAgendaFactory.AgregarPredeterminadosDeTipo(
+                entrada,
+                plan.Tipo!.RecordatoriosPredeterminados,
+                ahora,
+                _currentUser.Usuario
+            );
+        }
+
+        await _agendaRepository.GuardarCambiosAsync(cancellationToken);
+        await transaccion.ConfirmarAsync(cancellationToken);
+
+        return await ResponderAsync(entrada.EntradaAgendaId, cancellationToken);
+    }
+
+    // Mismas validaciones y cálculos que PosponerAsync, sin guardar nada.
+    public async Task<Result<PosponerVistaPreviaResponse>> VistaPreviaPosponerAsync(
+        long entradaAgendaId,
+        PosponerEntradaAgendaRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var planificacion = await PlanificarPosponerAsync(entradaAgendaId, request.Fecha!.Value, cancellationToken);
+
+        if (planificacion.IsFailure)
+        {
+            return Result<PosponerVistaPreviaResponse>.Failure(planificacion.Errors);
+        }
+
+        var plan = planificacion.Value!;
+        var ahora = DateTime.UtcNow;
+        var aCrear = Array.Empty<DateTime>();
+
+        if (plan.Campo == CampoPospuestoAgenda.SinFecha)
+        {
+            // Copia sin seguimiento: calcula los avisos que se crearían sin tocar la entrada.
+            var simulada = new EntradaAgenda
+            {
+                FechaInicio = plan.FechaInicio,
+                ZonaHoraria = plan.Entrada.ZonaHoraria,
+            };
+            RecordatoriosAgendaFactory.AgregarPredeterminadosDeTipo(
+                simulada,
+                plan.Tipo!.RecordatoriosPredeterminados,
+                ahora,
+                _currentUser.Usuario
+            );
+            aCrear = simulada.Recordatorios.Select(x => x.FechaProgramadaUtc).ToArray();
+        }
+
+        return Result<PosponerVistaPreviaResponse>.Success(new PosponerVistaPreviaResponse
+        {
+            Fecha = request.Fecha!.Value,
+            Campo = plan.Campo,
+            FechaInicio = plan.FechaInicio,
+            FechaFin = plan.FechaFin,
+            FechaVencimiento = plan.FechaVencimiento,
+            AvisosAMover = plan.AvisosAMover.Count,
+            AvisosACrear = aCrear.Length,
+            AvisosEnElPasado = plan.AvisosAMover.Count(x => x.FechaProgramadaUtc <= ahora)
+                + aCrear.Count(x => x <= ahora),
+            AvisosVistosSinCambios = plan.AvisosVistos,
+        });
+    }
+
+    private sealed record PlanPosponer(
+        EntradaAgenda Entrada,
+        CampoPospuestoAgenda Campo,
+        DateOnly? FechaInicio,
+        DateOnly? FechaFin,
+        DateOnly? FechaVencimiento,
+        IReadOnlyList<(RecordatorioAgenda Aviso, DateTime FechaProgramadaUtc)> AvisosAMover,
+        int AvisosVistos,
+        TipoEntradaAgenda? Tipo
+    );
+
+    private async Task<Result<PlanPosponer>> PlanificarPosponerAsync(
+        long entradaAgendaId,
+        DateOnly fecha,
+        CancellationToken cancellationToken
+    )
+    {
+        var entrada = await _agendaRepository.ObtenerPorIdAsync(
+            entradaAgendaId,
+            seguimiento: true,
+            cancellationToken: cancellationToken
+        );
+
+        if (entrada is null)
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.NoEncontrada);
+        }
+
+        var ids = new[] { entradaAgendaId };
+
+        // Después del bloqueo (en el POST): incluye un retiro confirmado durante la espera.
+        if ((await _agendaRepository.ObtenerRetiradasDeCobroAsync(ids, cancellationToken)).Contains(entradaAgendaId))
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.SeguimientoRetiradoDeCobro);
+        }
+
+        var generadas = await _agendaRepository.ObtenerGeneradasPorReglaAsync(ids, cancellationToken);
+
+        if (generadas.TryGetValue(entradaAgendaId, out var esCobro))
+        {
+            return Result<PlanPosponer>.Failure(
+                esCobro ? AgendaErrors.PosponerSeguimientoCobro : AgendaErrors.PosponerGeneradaPorRegla
+            );
+        }
+
+        if (!CriteriosAgenda.EstaAbierta(entrada.Estado))
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.PosponerEntradaCerrada);
+        }
+
+        var campo = !entrada.FechaInicio.HasValue
+            ? CampoPospuestoAgenda.SinFecha
+            : entrada.FechaVencimiento.HasValue && entrada.Clase is null or ClaseEntradaAgenda.Vencimiento
+                ? CampoPospuestoAgenda.FechaVencimiento
+                : CampoPospuestoAgenda.FechaInicio;
+        DateOnly? actual = campo switch
+        {
+            CampoPospuestoAgenda.FechaVencimiento => entrada.FechaVencimiento,
+            CampoPospuestoAgenda.FechaInicio => entrada.FechaInicio,
+            _ => null,
+        };
+
+        if (fecha < CriteriosAgenda.Hoy(entrada.ZonaHoraria))
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.PosponerFechaPasada);
+        }
+
+        if (actual.HasValue && fecha <= actual.Value)
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.PosponerFechaNoPosterior);
+        }
+
+        var dias = actual.HasValue ? fecha.DayNumber - actual.Value.DayNumber : 0;
+        DateOnly? inicio, fin, vencimiento;
+
+        try
+        {
+            (inicio, fin, vencimiento) = campo switch
+            {
+                CampoPospuestoAgenda.SinFecha => (fecha, null, null),
+                CampoPospuestoAgenda.FechaVencimiento => (
+                    entrada.FechaInicio!.Value.AddDays(dias),
+                    entrada.FechaFin?.AddDays(dias),
+                    fecha
+                ),
+                _ => ((DateOnly?)fecha, entrada.FechaFin?.AddDays(dias), entrada.FechaVencimiento),
+            };
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.PosponerFechaFueraDeRango);
+        }
+
+        if (vencimiento.HasValue && vencimiento.Value < inicio)
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.PosponerPosteriorAlVencimiento);
+        }
+
+        await _agendaRepository.CargarRecordatoriosAsync(entrada, cancellationToken);
+        var activos = entrada.Recordatorios.Where(x => x.Activo).ToArray();
+        var vistos = activos.Where(x => x.Atendido).ToArray();
+        var zona = TimeZoneInfo.FindSystemTimeZoneById(entrada.ZonaHoraria);
+        var aMover = new List<(RecordatorioAgenda, DateTime)>();
+
+        try
+        {
+            foreach (var aviso in activos.Where(x => !x.Atendido).OrderBy(x => x.RecordatorioAgendaId))
+            {
+                // Mismo horario local, la misma cantidad de días después.
+                var local = TimeZoneInfo.ConvertTimeFromUtc(aviso.FechaProgramadaUtc, zona).AddDays(dias);
+                aMover.Add((aviso, TimeZoneInfo.ConvertTimeToUtc(
+                    DateTime.SpecifyKind(local, DateTimeKind.Unspecified),
+                    zona
+                )));
+            }
+        }
+        catch (ArgumentException)
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.PosponerFechaFueraDeRango);
+        }
+
+        // Un aviso activo por entrada y fecha, igual que al reprogramar. Los no vistos se
+        // desplazan todos juntos, así que solo pueden chocar con uno visto.
+        if (aMover.Any(x => vistos.Any(v => v.FechaProgramadaUtc == x.Item2)))
+        {
+            return Result<PlanPosponer>.Failure(AgendaErrors.RecordatorioDuplicado);
+        }
+
+        var tipo = campo == CampoPospuestoAgenda.SinFecha
+            ? await _agendaRepository.ObtenerTipoPorIdAsync(entrada.TipoEntradaAgendaId, cancellationToken)
+            : null;
+
+        return Result<PlanPosponer>.Success(new PlanPosponer(
+            entrada, campo, inicio, fin, vencimiento, aMover, vistos.Length, tipo
+        ));
     }
 
     private async Task<Result<EntradaAgendaResponse>> ResponderAsync(

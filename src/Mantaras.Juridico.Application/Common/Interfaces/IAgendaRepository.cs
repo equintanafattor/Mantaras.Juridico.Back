@@ -28,6 +28,13 @@ public interface IAgendaRepository
         CancellationToken cancellationToken = default
     );
 
+    // De las entradas indicadas, las generadas por una regla. El valor indica si además
+    // son el seguimiento de un envío de cobro (retirado o no).
+    Task<IReadOnlyDictionary<long, bool>> ObtenerGeneradasPorReglaAsync(
+        IReadOnlyCollection<long> entradaAgendaIds,
+        CancellationToken cancellationToken = default
+    );
+
     // Solo los datos de la entrada, sin relaciones.
     Task<EntradaAgenda?> ObtenerPorClaveIdempotenciaAsync(
         string claveIdempotencia,

@@ -55,6 +55,10 @@ internal static class RecordatoriosAgendaFactory
 
     // Si dos configuraciones dan la misma fecha programada se guarda una sola:
     // la primera agregada conserva su origen (la categoría se agrega antes que la regla).
+    public static void AgregarManual(EntradaAgenda entrada, Requests.CrearRecordatorioAgendaRequest aviso) =>
+        Agregar(entrada, [(aviso.BaseCalculo, aviso.MinutosAnticipacion,
+            OrigenRecordatorioAgenda.Manual, null, null)], entrada.FechaCreacion, entrada.UsuarioCreacion!);
+
     private static void Agregar(
         EntradaAgenda entrada,
         IEnumerable<(

@@ -4,6 +4,10 @@ namespace Mantaras.Juridico.Application.Features.Agenda.Responses;
 
 public sealed class EntradaAgendaResponse
 {
+    public long? ObservacionOrigenId { get; set; }
+    public DateOnly? FechaBaseMovimiento { get; set; }
+    public int? DiasHabilesMovimiento { get; set; }
+
     public long EntradaAgendaId { get; set; }
 
     public long? RecurrenciaAgendaId { get; set; }

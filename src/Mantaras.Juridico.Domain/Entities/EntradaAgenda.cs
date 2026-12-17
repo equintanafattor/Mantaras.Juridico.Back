@@ -5,6 +5,10 @@ namespace Mantaras.Juridico.Domain.Entities;
 
 public sealed class EntradaAgenda : AuditableEntity
 {
+    public long? ObservacionOrigenId { get; set; }
+    public DateOnly? FechaBaseMovimiento { get; set; }
+    public int? DiasHabilesMovimiento { get; set; }
+
     public const string ZonaHorariaPredeterminada = "America/Argentina/Buenos_Aires";
 
     public long EntradaAgendaId { get; set; }

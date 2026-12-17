@@ -9,12 +9,13 @@ using Mantaras.Juridico.Domain.Entities;
 
 namespace Mantaras.Juridico.Application.Features.Observaciones.Services;
 
-public sealed class ObservacionesService : IObservacionesService
+public sealed partial class ObservacionesService : IObservacionesService
 {
     private readonly IObservacionRepository _observacionRepository;
     private readonly IClienteRepository _clienteRepository;
     private readonly ICasoRepository _casoRepository;
     private readonly IExpedienteRepository _expedienteRepository;
+    private readonly IAgendaRepository _agenda;
     private readonly ICurrentUserService _currentUser;
 
     public ObservacionesService(
@@ -22,6 +23,7 @@ public sealed class ObservacionesService : IObservacionesService
         IClienteRepository clienteRepository,
         ICasoRepository casoRepository,
         IExpedienteRepository expedienteRepository,
+        IAgendaRepository agenda,
         ICurrentUserService currentUser
     )
     {
@@ -29,6 +31,7 @@ public sealed class ObservacionesService : IObservacionesService
         _clienteRepository = clienteRepository;
         _casoRepository = casoRepository;
         _expedienteRepository = expedienteRepository;
+        _agenda = agenda;
         _currentUser = currentUser;
     }
 
@@ -128,6 +131,9 @@ public sealed class ObservacionesService : IObservacionesService
             );
         }
 
+        if (request.Seguimiento is not null)
+            return Result<ObservacionResponse>.Failure(new Error("Observacion.SeguimientoNoCorresponde", "No se admite seguimiento de cliente."));
+
         if (request.FechaMovimiento.HasValue)
         {
             return Result<ObservacionResponse>.Failure(new Error(
@@ -163,6 +169,9 @@ public sealed class ObservacionesService : IObservacionesService
         observacion.CasoId = casoId;
         observacion.FechaMovimiento = request.FechaMovimiento ?? ObtenerHoyArgentina();
 
+        if (request.Seguimiento is not null)
+            return await GuardarSeguimientoAsync(observacion, request, cancellationToken);
+
         return await GuardarAsync(observacion, cancellationToken);
     }
 
@@ -188,6 +197,9 @@ public sealed class ObservacionesService : IObservacionesService
         var observacion = CrearObservacion(request);
         observacion.ExpedienteId = expedienteId;
         observacion.FechaMovimiento = request.FechaMovimiento ?? ObtenerHoyArgentina();
+
+        if (request.Seguimiento is not null)
+            return await GuardarSeguimientoAsync(observacion, request, cancellationToken);
 
         return await GuardarAsync(observacion, cancellationToken);
     }

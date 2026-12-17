@@ -27,6 +27,12 @@ public sealed class ObservacionConfiguration
             .HasMaxLength(2000)
             .IsRequired();
 
+        builder.HasIndex(x => x.ClaveSeguimiento).IsUnique();
+        builder.Property(x => x.HuellaSeguimiento).HasMaxLength(64);
+        builder.HasOne(x => x.Seguimiento).WithOne()
+            .HasForeignKey<EntradaAgenda>(x => x.ObservacionOrigenId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(x => x.FechaMovimiento).HasColumnType("date");
 
         builder.HasIndex(x => new { x.CasoId, x.FechaMovimiento, x.FechaCreacion });

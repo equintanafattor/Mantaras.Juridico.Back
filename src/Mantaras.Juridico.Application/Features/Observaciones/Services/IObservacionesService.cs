@@ -6,6 +6,9 @@ namespace Mantaras.Juridico.Application.Features.Observaciones.Services;
 
 public interface IObservacionesService
 {
+    Task<Result<SeguimientoResponse>> PrevisualizarAsync(
+        long? casoId, long? expedienteId, CrearObservacionRequest request, CancellationToken ct);
+
     Task<Result<IReadOnlyCollection<ObservacionResponse>>>
         ObtenerPorClienteAsync(
             long clienteId,

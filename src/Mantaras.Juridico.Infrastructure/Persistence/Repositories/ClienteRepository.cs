@@ -113,6 +113,7 @@ public class ClienteRepository : IClienteRepository
         return await query
             .OrderBy(x => x.Apellido)
             .ThenBy(x => x.Nombre)
+            .ThenBy(x => x.ClienteId)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .AsNoTracking()

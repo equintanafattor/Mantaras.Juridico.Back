@@ -468,8 +468,14 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int?>("DiasHabilesMovimiento")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Estado")
                         .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("FechaBaseMovimiento")
+                        .HasColumnType("date");
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("timestamp with time zone");
@@ -498,6 +504,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<string>("HuellaIdempotencia")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<long?>("ObservacionOrigenId")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("Prioridad")
                         .HasColumnType("integer");
@@ -533,6 +542,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.HasIndex("Activo");
 
                     b.HasIndex("ClaveIdempotencia")
+                        .IsUnique();
+
+                    b.HasIndex("ObservacionOrigenId")
                         .IsUnique();
 
                     b.HasIndex("RecurrenciaAgendaId");
@@ -885,6 +897,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<long?>("CasoId")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("ClaveSeguimiento")
+                        .HasColumnType("uuid");
+
                     b.Property<long?>("ClienteId")
                         .HasColumnType("bigint");
 
@@ -897,6 +912,13 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("FechaMovimiento")
                         .HasColumnType("date");
 
+                    b.Property<string>("HuellaSeguimiento")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ResumenSeguimiento")
+                        .HasColumnType("text");
+
                     b.Property<string>("Texto")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -907,6 +929,9 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("ObservacionId");
+
+                    b.HasIndex("ClaveSeguimiento")
+                        .IsUnique();
 
                     b.HasIndex("CasoId", "FechaCreacion");
 
@@ -1944,6 +1969,11 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.EntradaAgenda", b =>
                 {
+                    b.HasOne("Mantaras.Juridico.Domain.Entities.Observacion", null)
+                        .WithOne("Seguimiento")
+                        .HasForeignKey("Mantaras.Juridico.Domain.Entities.EntradaAgenda", "ObservacionOrigenId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Mantaras.Juridico.Domain.Entities.RecurrenciaAgenda", "Recurrencia")
                         .WithMany("Entradas")
                         .HasForeignKey("RecurrenciaAgendaId")
@@ -2307,6 +2337,11 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.Juzgado", b =>
                 {
                     b.Navigation("Expedientes");
+                });
+
+            modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.Observacion", b =>
+                {
+                    b.Navigation("Seguimiento");
                 });
 
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.RecurrenciaAgenda", b =>

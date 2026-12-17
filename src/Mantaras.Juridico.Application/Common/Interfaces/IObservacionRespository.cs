@@ -4,6 +4,8 @@ namespace Mantaras.Juridico.Application.Common.Interfaces;
 
 public interface IObservacionRepository
 {
+    Task<Observacion?> BuscarSeguimientoAsync(Guid clave, CancellationToken ct);
+
     Task<IReadOnlyCollection<Observacion>> ObtenerPorClienteIdAsync(
         long clienteId,
         CancellationToken cancellationToken = default

@@ -2,6 +2,11 @@ namespace Mantaras.Juridico.Domain.Entities;
 
 public sealed class Observacion
 {
+    public Guid? ClaveSeguimiento { get; set; }
+    public string? HuellaSeguimiento { get; set; }
+    public string? ResumenSeguimiento { get; set; }
+    public EntradaAgenda? Seguimiento { get; set; }
+
     public long ObservacionId { get; set; }
 
     public string Texto { get; set; } = string.Empty;

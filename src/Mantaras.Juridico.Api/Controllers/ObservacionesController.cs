@@ -76,7 +76,7 @@ public sealed class ObservacionesController : ControllerBase
 
         if (result.IsFailure)
         {
-            return NotFound(CrearErrorResponse(result.Errors));
+            return ErrorAlta(result.Errors);
         }
 
         return StatusCode(
@@ -112,6 +112,7 @@ public sealed class ObservacionesController : ControllerBase
     }
 
     [HttpPost("casos/{casoId:long}/observaciones")]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     [ProducesResponseType(
         typeof(ObservacionResponse),
         StatusCodes.Status201Created
@@ -139,7 +140,7 @@ public sealed class ObservacionesController : ControllerBase
 
         if (result.IsFailure)
         {
-            return NotFound(CrearErrorResponse(result.Errors));
+            return ErrorAlta(result.Errors);
         }
 
         return StatusCode(
@@ -176,6 +177,7 @@ public sealed class ObservacionesController : ControllerBase
     }
 
     [HttpPost("expedientes/{expedienteId:long}/observaciones")]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     [ProducesResponseType(
         typeof(ObservacionResponse),
         StatusCodes.Status201Created
@@ -204,13 +206,43 @@ public sealed class ObservacionesController : ControllerBase
 
         if (result.IsFailure)
         {
-            return NotFound(CrearErrorResponse(result.Errors));
+            return ErrorAlta(result.Errors);
         }
 
         return StatusCode(
             StatusCodes.Status201Created,
             result.Value
         );
+    }
+
+    [HttpPost("casos/{casoId:long}/observaciones/seguimiento/vista-previa")]
+    public Task<ActionResult<SeguimientoResponse>> VistaPreviaCaso(
+        long casoId, [FromBody] VistaPreviaMovimientoRequest request, CancellationToken ct) =>
+        VistaPrevia(casoId, null, request, ct);
+
+    [HttpPost("expedientes/{expedienteId:long}/observaciones/seguimiento/vista-previa")]
+    public Task<ActionResult<SeguimientoResponse>> VistaPreviaExpediente(
+        long expedienteId, [FromBody] VistaPreviaMovimientoRequest request, CancellationToken ct) =>
+        VistaPrevia(null, expedienteId, request, ct);
+
+    private async Task<ActionResult<SeguimientoResponse>> VistaPrevia(
+        long? casoId, long? expedienteId, VistaPreviaMovimientoRequest request, CancellationToken ct)
+    {
+        var result = await _observacionesService.PrevisualizarAsync(casoId, expedienteId,
+            new CrearObservacionRequest { FechaMovimiento = request.FechaMovimiento, Seguimiento = request.Seguimiento }, ct);
+        return result.IsFailure ? BadRequest(CrearErrorResponse(result.Errors)) : Ok(result.Value);
+    }
+
+    private ActionResult ErrorAlta(IReadOnlyCollection<Error> errors)
+    {
+        var respuesta = CrearErrorResponse(errors);
+        var error = errors.First();
+        if (error is FechaSeguimientoCambiada cambio)
+            return Conflict(new { respuesta.Errors, cambio.VistaPrevia });
+        if (error.Code == "Seguimiento.ClaveReutilizada") return Conflict(respuesta);
+        if (error.Code.StartsWith("Seguimiento.") || error.Code == "Observacion.SeguimientoNoCorresponde")
+            return BadRequest(respuesta);
+        return NotFound(respuesta);
     }
 
     private static ApiErrorResponse CrearErrorResponse(

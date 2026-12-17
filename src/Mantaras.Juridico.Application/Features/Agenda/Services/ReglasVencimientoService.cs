@@ -358,13 +358,14 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
                 )
             ).ToHashSet()
             : new HashSet<DateOnly>();
-        var fechaCalculada = CalcularFecha(
+        var fechaCalculada = ComputoAgenda.CalcularFecha(
             request.FechaBase,
             regla,
             diasInhabiles
         );
         var aniosSinCalendario = regla.TipoComputo == TipoComputoPlazo.DiasHabiles
-            ? await ObtenerAniosSinCalendarioAsync(
+            ? await ComputoAgenda.ObtenerAniosSinCalendarioAsync(
+                _agendaRepository,
                 request.FechaBase,
                 fechaCalculada,
                 cancellationToken
@@ -577,57 +578,6 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
 
     // El cálculo usa solo los días inhábiles guardados. Si algún año del tramo
     // no tiene calendario importado, la fecha puede caer en un feriado no cargado.
-    private async Task<int[]> ObtenerAniosSinCalendarioAsync(
-        DateOnly fechaBase,
-        DateOnly fechaCalculada,
-        CancellationToken cancellationToken
-    )
-    {
-        var desde = Math.Min(fechaBase.Year, fechaCalculada.Year);
-        var hasta = Math.Max(fechaBase.Year, fechaCalculada.Year);
-        var cargados = await _agendaRepository.ObtenerAniosConCalendarioAsync(
-            desde,
-            hasta,
-            cancellationToken
-        );
-
-        return Enumerable.Range(desde, hasta - desde + 1).Except(cargados).ToArray();
-    }
-
-    private static DateOnly CalcularFecha(
-        DateOnly fechaBase,
-        ReglaVencimiento regla,
-        IReadOnlySet<DateOnly> diasInhabiles
-    )
-    {
-        var paso = regla.SentidoCalculo == SentidoCalculoPlazo.Despues ? 1 : -1;
-
-        if (regla.TipoComputo == TipoComputoPlazo.DiasCorridos)
-        {
-            return fechaBase.AddDays(paso * regla.CantidadDias);
-        }
-
-        var fecha = fechaBase;
-        var diasComputados = 0;
-
-        while (diasComputados < regla.CantidadDias)
-        {
-            fecha = fecha.AddDays(paso);
-
-            if (
-                fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
-                || diasInhabiles.Contains(fecha)
-            )
-            {
-                continue;
-            }
-
-            diasComputados++;
-        }
-
-        return fecha;
-    }
-
     private async Task<AplicacionReglaVencimientoResponse> MapearAplicacionResponseAsync(
         AgendaGeneracionRegla generacion,
         CancellationToken cancellationToken

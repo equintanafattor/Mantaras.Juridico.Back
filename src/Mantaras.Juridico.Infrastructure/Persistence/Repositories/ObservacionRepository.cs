@@ -60,6 +60,11 @@ public sealed class ObservacionRepository : IObservacionRepository
             .ToArrayAsync(cancellationToken);
     }
 
+    public Task<Observacion?> BuscarSeguimientoAsync(Guid clave, CancellationToken ct) =>
+        _dbContext.Observaciones.AsNoTracking()
+            .Include(x => x.Seguimiento)
+            .SingleOrDefaultAsync(x => x.ClaveSeguimiento == clave, ct);
+
     public async Task AgregarAsync(
         Observacion observacion,
         CancellationToken cancellationToken = default

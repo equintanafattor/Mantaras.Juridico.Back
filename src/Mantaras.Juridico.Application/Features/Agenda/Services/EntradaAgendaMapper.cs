@@ -62,6 +62,9 @@ internal static class EntradaAgendaMapper
 
         return new EntradaAgendaResponse
         {
+            ObservacionOrigenId = entrada.ObservacionOrigenId,
+            FechaBaseMovimiento = entrada.FechaBaseMovimiento,
+            DiasHabilesMovimiento = entrada.DiasHabilesMovimiento,
             EntradaAgendaId = entrada.EntradaAgendaId,
             RecurrenciaAgendaId = entrada.RecurrenciaAgendaId,
             TipoEntradaAgendaId = entrada.TipoEntradaAgendaId,

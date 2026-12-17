@@ -8,6 +8,13 @@ public abstract class PagedRequest
     private int _page = 1;
     private int _pageSize = DefaultPageSize;
 
+    public void PrepararExportacion(int maxFilas)
+    {
+        _page = 1;
+        // Una fila adicional detecta el exceso en la misma lectura de los datos.
+        _pageSize = checked(maxFilas + 1);
+    }
+
     public int Page
     {
         get => _page;

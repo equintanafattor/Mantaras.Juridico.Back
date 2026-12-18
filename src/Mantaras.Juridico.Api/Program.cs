@@ -40,7 +40,7 @@ builder.Services.AddCors(options =>
                 .WithOrigins("http://localhost:3000", "https://mantaras-juridico-front.vercel.app")
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                .WithExposedHeaders("Content-Disposition");
+                .WithExposedHeaders("Content-Disposition", "X-Exportacion-Columnas");
         }
     );
 });

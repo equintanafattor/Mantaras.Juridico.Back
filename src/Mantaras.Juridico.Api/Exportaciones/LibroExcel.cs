@@ -178,8 +178,24 @@ internal static partial class LibroExcel
 
     private static string Numero(int numero) => numero.ToString(CultureInfo.InvariantCulture);
 
-    // Las proyecciones de estos listados tienen menos de 26 columnas.
-    private static char Columna(int indice) => (char)('A' + indice);
+    // Excel admite hasta 16384 columnas (A … XFD).
+    public const int MaxColumnas = 16_384;
+
+    // Letra de columna de Excel para un índice desde 0: 0 → A, 25 → Z, 26 → AA, 701 → ZZ, 702 → AAA.
+    internal static string Columna(int indice)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(indice);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(indice, MaxColumnas);
+
+        Span<char> letras = stackalloc char[3];
+        var inicio = letras.Length;
+        for (var numero = indice + 1; numero > 0; numero = (numero - 1) / 26)
+        {
+            letras[--inicio] = (char)('A' + (numero - 1) % 26);
+        }
+
+        return new string(letras[inicio..]);
+    }
 }
 
 internal sealed class CeldaExcelDemasiadoLargaException : Exception;

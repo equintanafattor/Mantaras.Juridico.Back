@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mantaras.Juridico.Infrastructure\Mantaras.Juridico.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Mantaras.Juridico.Application\Mantaras.Juridico.Application.csproj" />
+    <ProjectReference Include="..\..\src\Mantaras.Juridico.Api\Mantaras.Juridico.Api.csproj" />
   </ItemGroup>
 
 </Project>

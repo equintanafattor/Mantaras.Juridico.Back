@@ -13,6 +13,8 @@ Todos los endpoints requieren la misma sesión que los listados. Enviar los filt
 
 ## Columnas en orden
 
+Estas son las columnas predeterminadas, las que salen sin el parámetro `columnas`. La selección de columnas de Clientes, Administrativos y Judiciales está en [brief-front-excel-columnas.md](brief-front-excel-columnas.md).
+
 - **Clientes** — Cliente, DNI, CUIL, Teléfono, Celular, Correo electrónico, Estado.
 - **Administrativos** — Expediente administrativo, Cliente principal, N.º expediente ANSES, N.º beneficio, Tipo de expediente, Tipo de beneficio, Fase, Estado.
 - **Judiciales** — Carátula, N.º expediente, Juzgado, Tipo, Estado legal, Fecha de inicio, Estado.

@@ -21,51 +21,60 @@ public sealed class ExportacionesController(
     IClientesService clientes, ICasosService casos, IExpedientesService expedientes) : ControllerBase
 {
     private const int MaxFilas = 5_000;
-    private static readonly TimeZoneInfo ZonaArgentina = TimeZoneInfo.FindSystemTimeZoneById(
-        "America/Argentina/Buenos_Aires");
+
+    public const string EncabezadoColumnas = "X-Exportacion-Columnas";
+    private const string ParametroColumnas = "columnas";
 
     [HttpGet("clientes/exportar")]
     public async Task<IActionResult> ExportarClientes(
         [FromQuery] BuscarClientesRequest request, CancellationToken cancellationToken)
     {
+        if (Seleccionar(CatalogosListados.Clientes, out var columnas) is { } error) return error;
         request.PrepararExportacion(MaxFilas);
         var resultados = await clientes.BuscarAsync(request, cancellationToken);
-        return Exportar("Clientes", "clientes", resultados,
-            ["Cliente", "DNI", "CUIL", "Teléfono", "Celular", "Correo electrónico", "Estado"],
-            item => [item.NombreCompleto, item.Dni, item.Cuil, item.Telefono, item.Celular, item.Email,
-                Estado(item.Activo)], cancellationToken);
+        return Exportar("Clientes", "clientes", resultados, columnas, cancellationToken);
     }
 
     [HttpGet("casos/exportar")]
     public async Task<IActionResult> ExportarCasos(
         [FromQuery] BuscarCasosRequest request, CancellationToken cancellationToken)
     {
+        if (Seleccionar(CatalogosListados.Administrativos, out var columnas) is { } error) return error;
         request.PrepararExportacion(MaxFilas);
         var resultados = await casos.BuscarAsync(request, cancellationToken);
-        return Exportar("Administrativos", "expedientes-administrativos", resultados,
-            ["Expediente administrativo", "Cliente principal", "N.º expediente ANSES", "N.º beneficio",
-                "Tipo de expediente", "Tipo de beneficio", "Fase", "Estado"],
-            item => [item.Titulo, item.Clientes.FirstOrDefault(cliente => cliente.EsPrincipal)?.NombreCompleto,
-                item.NumeroExpedienteAnses, item.NumeroBeneficio, item.TipoExpedienteAdministrativoNombre,
-                item.TipoBeneficioNombre, item.FaseInterna, Estado(item.Activo)], cancellationToken);
+        return Exportar("Administrativos", "expedientes-administrativos", resultados, columnas, cancellationToken);
     }
 
     [HttpGet("expedientes/exportar")]
     public async Task<IActionResult> ExportarJudiciales(
         [FromQuery] BuscarExpedientesRequest request, CancellationToken cancellationToken)
     {
+        if (Seleccionar(CatalogosListados.Judiciales, out var columnas) is { } error) return error;
         request.PrepararExportacion(MaxFilas);
         var resultados = await expedientes.BuscarAsync(request, cancellationToken);
-        return Exportar("Judiciales", "expedientes-judiciales", resultados,
-            ["Carátula", "N.º expediente", "Juzgado", "Tipo", "Estado legal", "Fecha de inicio", "Estado"],
-            item => [item.Caratula, item.NumeroExpediente, item.JuzgadoNombre, item.TipoExpediente.ToString(),
-                item.EstadoLegal, item.FechaInicio, Estado(item.Activo)], cancellationToken);
+        return Exportar("Judiciales", "expedientes-judiciales", resultados, columnas, cancellationToken);
     }
+
+    [HttpGet("clientes/exportar/columnas")]
+    public IActionResult ColumnasClientes() => Ok(Describir(CatalogosListados.Clientes));
+
+    [HttpGet("casos/exportar/columnas")]
+    public IActionResult ColumnasCasos() => Ok(Describir(CatalogosListados.Administrativos));
+
+    [HttpGet("expedientes/exportar/columnas")]
+    public IActionResult ColumnasJudiciales() => Ok(Describir(CatalogosListados.Judiciales));
 
     [HttpGet("expedientes/cobro/exportar")]
     public async Task<IActionResult> ExportarCobro(
         [FromQuery] BuscarExpedientesCobroRequest request, CancellationToken cancellationToken)
     {
+        // Cobro conserva su archivo fijo hasta integrar su rediseño: una selección no se ignora en silencio.
+        if (Request.Query.ContainsKey(ParametroColumnas))
+        {
+            return Error("Exportacion.SeleccionNoDisponible",
+                "Este listado todavía no admite elegir columnas. Exportalo sin selección.");
+        }
+
         request.PrepararExportacion(MaxFilas);
         var resultados = await expedientes.BuscarCobroAsync(request, cancellationToken);
         return Exportar("Cobro", "expedientes-de-cobro", resultados,
@@ -76,13 +85,27 @@ public sealed class ExportacionesController(
             {
                 var envio = item.EnvioCobro;
                 var principal = item.Clientes.FirstOrDefault(cliente => cliente.ClienteId == item.ClientePrincipalId);
-                return [UnirClientes(item.Clientes.Select(cliente => cliente.NombreCompleto)), principal?.NombreCompleto,
+                return [CatalogosListados.Unir(item.Clientes.Select(cliente => cliente.NombreCompleto)), principal?.NombreCompleto,
                     item.Caratula, item.NumeroExpediente, envio.TipoDocumento.ToString() == "Cedula" ? "Cédula" : "Oficio",
                     envio.FechaEnvio, envio.FechaVencimiento, envio.FechaVencimiento == null ? envio.FechaSeguimiento : null,
                     envio.EstadoSeguimiento.ToString() == "EnCurso" ? "En curso" : envio.EstadoSeguimiento.ToString(),
-                    Estado(item.Activo), envio.Retirado ? "Sí" : "No",
-                    envio.FechaRetiro.HasValue ? HoraArgentina(envio.FechaRetiro.Value) : null, envio.UsuarioRetiro];
+                    CatalogosListados.Estado(item.Activo), envio.Retirado ? "Sí" : "No",
+                    envio.FechaRetiro.HasValue ? CatalogosListados.HoraArgentina(envio.FechaRetiro.Value) : null, envio.UsuarioRetiro];
             }, cancellationToken);
+    }
+
+    private IActionResult Exportar<T>(
+        string hoja, string prefijo, PagedResponse<T> resultados, IReadOnlyList<ColumnaExportacion<T>> columnas,
+        CancellationToken cancellationToken)
+    {
+        var respuesta = Exportar(hoja, prefijo, resultados,
+            columnas.Select(columna => columna.Encabezado).ToArray(),
+            item => columnas.Select(columna => columna.Valor(item)).ToArray(), cancellationToken);
+        if (respuesta is FileStreamResult)
+        {
+            Response.Headers[EncabezadoColumnas] = string.Join(",", columnas.Select(columna => columna.Clave));
+        }
+        return respuesta;
     }
 
     private IActionResult Exportar<T>(
@@ -113,15 +136,17 @@ public sealed class ExportacionesController(
     private BadRequestObjectResult Error(string codigo, string mensaje) =>
         BadRequest(new ApiErrorResponse { Errors = [new() { Code = codigo, Message = mensaje }] });
 
-    private static string Estado(bool activo) => activo ? "Activo" : "Inactivo";
-
-    private static DateTime HoraArgentina(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(utc, ZonaArgentina);
-
-    private static string? UnirClientes(IEnumerable<string> nombres)
+    // Sin `columnas` en la consulta: predeterminadas. Con `columnas` (aunque vacío): selección explícita.
+    private BadRequestObjectResult? Seleccionar<T>(
+        CatalogoExportacion<T> catalogo, out IReadOnlyList<ColumnaExportacion<T>> columnas)
     {
-        var texto = string.Join("; ", nombres);
-        return texto.Length == 0 ? null : texto;
+        var pedidas = Request.Query.TryGetValue(ParametroColumnas, out var valores)
+            ? valores.ToArray()
+            : null;
+        return catalogo.Seleccionar(pedidas, out columnas) is { } error ? Error(error.Codigo, error.Mensaje) : null;
     }
 
+    private static IEnumerable<ColumnaExportacionResponse> Describir<T>(CatalogoExportacion<T> catalogo) =>
+        catalogo.Columnas.Select(columna =>
+            new ColumnaExportacionResponse(columna.Clave, columna.Encabezado, columna.Predeterminada));
 }

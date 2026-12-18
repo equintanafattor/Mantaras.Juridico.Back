@@ -22,4 +22,8 @@
     <ProjectReference Include="..\Mantaras.Juridico.Infrastructure\Mantaras.Juridico.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mantaras.Juridico.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -19,6 +19,10 @@ public class TipoExpedienteAdministrativoConfiguration
 
         builder.HasIndex(x => x.Nombre).IsUnique();
 
+        builder.Property(x => x.Codigo).HasMaxLength(50);
+
+        builder.HasIndex(x => x.Codigo).IsUnique().HasFilter("\"Codigo\" IS NOT NULL");
+
         builder.Property(x => x.FechaCreacion).IsRequired();
 
         builder.Property(x => x.UsuarioCreacion).HasMaxLength(100);

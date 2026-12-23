@@ -251,6 +251,7 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
     public async Task<Result<AgendaGeneracionRegla>> PrepararAplicacionPorCodigoAsync(
         string codigoRegla,
         AplicarReglaVencimientoRequest request,
+        PlazoAplicacionRegla? plazo = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -285,7 +286,8 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
             regla,
             request,
             claveIdempotencia,
-            cancellationToken
+            cancellationToken,
+            plazo
         );
     }
 
@@ -293,7 +295,8 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
         ReglaVencimiento? regla,
         AplicarReglaVencimientoRequest request,
         string claveIdempotencia,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        PlazoAplicacionRegla? plazo = null
     )
     {
         if (regla is null)
@@ -351,7 +354,16 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
             return Result<AgendaGeneracionRegla>.Failure(errorReferencias);
         }
 
-        var diasInhabiles = regla.TipoComputo == TipoComputoPlazo.DiasHabiles
+        // El cálculo usa el plazo propio si lo hay; la regla persistida no se modifica.
+        var computo = plazo is null
+            ? regla
+            : new ReglaVencimiento
+            {
+                CantidadDias = plazo.CantidadDias,
+                TipoComputo = plazo.TipoComputo,
+                SentidoCalculo = regla.SentidoCalculo,
+            };
+        var diasInhabiles = computo.TipoComputo == TipoComputoPlazo.DiasHabiles
             ? (
                 await _agendaRepository.ObtenerDiasInhabilesActivosAsync(
                     cancellationToken
@@ -360,10 +372,10 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
             : new HashSet<DateOnly>();
         var fechaCalculada = ComputoAgenda.CalcularFecha(
             request.FechaBase,
-            regla,
+            computo,
             diasInhabiles
         );
-        var aniosSinCalendario = regla.TipoComputo == TipoComputoPlazo.DiasHabiles
+        var aniosSinCalendario = computo.TipoComputo == TipoComputoPlazo.DiasHabiles
             ? await ComputoAgenda.ObtenerAniosSinCalendarioAsync(
                 _agendaRepository,
                 request.FechaBase,
@@ -377,7 +389,7 @@ public sealed class ReglasVencimientoService : IReglasVencimientoService
             TipoEntradaAgendaId = regla.TipoEntradaAgendaId,
             TipoEntrada = regla.TipoEntrada,
             Titulo = regla.Nombre,
-            Descripcion = regla.Descripcion,
+            Descripcion = plazo is null ? regla.Descripcion : plazo.Descripcion,
             Estado = EstadoEntradaAgenda.Pendiente,
             Prioridad = regla.PrioridadGenerada,
             Clase = ClaseEntradaAgenda.Vencimiento,

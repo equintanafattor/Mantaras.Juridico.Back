@@ -203,6 +203,7 @@ public static class DependencyInjection
         services.AddScoped<IClienteRepository, ClienteRepository>();
         services.AddScoped<ICasoRepository, CasoRepository>();
         services.AddScoped<IExpedienteRepository, ExpedienteRepository>();
+        services.AddScoped<ICobroRepository, CobroRepository>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IUsuariosService, UsuariosService>();
         services.AddScoped<IPanelRepository, PanelRepository>();

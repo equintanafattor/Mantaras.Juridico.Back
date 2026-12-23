@@ -36,6 +36,7 @@ public static class ClientesExpedienteCobro
                     Cuil = cliente.Cuil,
                     Activo = cliente.Activo,
                     EsPrincipal = grupo.Any(casoCliente => casoCliente.EsPrincipal),
+                    TipoParticipacion = grupo.MinBy(casoCliente => casoCliente.CasoId)!.TipoParticipacion,
                 };
             })
             .OrderByDescending(x => x.EsPrincipal)

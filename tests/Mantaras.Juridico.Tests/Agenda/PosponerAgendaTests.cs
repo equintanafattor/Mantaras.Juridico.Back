@@ -5,13 +5,14 @@ using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Agenda.Requests;
 using Mantaras.Juridico.Application.Features.Agenda.Responses;
 using Mantaras.Juridico.Application.Features.Agenda.Services;
-using Mantaras.Juridico.Application.Features.Expedientes.Requests;
+using Mantaras.Juridico.Application.Features.Cobro.Requests;
 using Mantaras.Juridico.Application.Features.Expedientes.Services;
 using Mantaras.Juridico.Application.Features.Panel.Services;
 using Mantaras.Juridico.Domain.Entities;
 using Mantaras.Juridico.Domain.Enums;
 using Mantaras.Juridico.Infrastructure.Persistence;
 using Mantaras.Juridico.Infrastructure.Persistence.Repositories;
+using Mantaras.Juridico.Tests.Cobro;
 using Mantaras.Juridico.Tests.DiasInhabiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -307,12 +308,26 @@ public sealed class PosponerAgendaTests : IAsyncLifetime
     }
 
     [FactConBase]
-    public async Task Seguimiento_retirado_no_se_puede_posponer_ni_reabrir()
+    public async Task Seguimiento_anulado_o_retirado_no_se_puede_posponer_ni_reabrir()
     {
-        var cobro = await CrearCobroAsync("retirado");
-        await using (var db = _base.CrearContexto())
+        foreach (var retirado in new[] { false, true })
         {
-            Assert.True((await Expedientes(db).QuitarDeCobroAsync(cobro.ExpedienteId)).IsSuccess);
+            await VerificarCerradoPorCobroAsync(retirado);
+        }
+    }
+
+    private async Task VerificarCerradoPorCobroAsync(bool retirado)
+    {
+        var cobro = await CrearCobroAsync(retirado ? "retirado" : "anulado");
+        var envioId = await EnvioIdAsync(cobro.ExpedienteId);
+        if (retirado)
+        {
+            await new Cobros(_base, _marca).ConvertirEnHistoricoRetiradoAsync(envioId);
+        }
+        else
+        {
+            await using var db = _base.CrearContexto();
+            Assert.True((await Cobros.Servicio(db, "editor").AnularEnvioAsync(envioId, new AnularEnvioCobroRequest())).IsSuccess);
         }
 
         var antes = await LeerAsync(cobro.EntradaId);
@@ -619,7 +634,15 @@ public sealed class PosponerAgendaTests : IAsyncLifetime
     {
         var ahora = DateTime.UtcNow;
         var caratula = $"{_marca} {nombre}";
-        var caso = new Caso { Titulo = caratula, FaseInterna = "PRUEBA", FechaCreacion = ahora, Activo = true };
+        await using var lectura = _base.CrearContexto();
+        var caso = new Caso
+        {
+            Titulo = caratula, FaseInterna = "PRUEBA", FechaCreacion = ahora, Activo = true,
+            TipoExpedienteAdministrativoId = await lectura.TiposExpedienteAdministrativo
+                .Where(x => x.Codigo == TipoExpedienteAdministrativo.CodigoSentenciaJudicial)
+                .Select(x => x.TipoExpedienteAdministrativoId)
+                .SingleAsync(),
+        };
         var expediente = new Expediente
         {
             Caratula = caratula, TipoExpediente = TipoExpediente.Principal, Activo = true,
@@ -635,13 +658,13 @@ public sealed class PosponerAgendaTests : IAsyncLifetime
 
         await using var contexto = _base.CrearContexto();
         // Envío de hace un año: los 120 días hábiles ya pasaron y el seguimiento figura vencido.
-        var result = await Expedientes(contexto).ActualizarAsync(expediente.ExpedienteId, new ActualizarExpedienteRequest
+        var result = await Cobros.Servicio(contexto, "editor").RegistrarEnvioAsync(caso.CasoId, new RegistrarEnvioCobroAdministrativoRequest
         {
-            CasoIds = new[] { caso.CasoId }, TipoExpediente = TipoExpediente.Principal, Caratula = caratula,
-            EnvioCobro = new RegistrarEnvioCobroRequest { TipoDocumento = TipoDocumentoCobro.Cedula, FechaEnvio = Hoy.AddYears(-1) },
+            ExpedienteId = expediente.ExpedienteId, TipoDocumento = TipoDocumentoCobro.Cedula, FechaEnvio = Hoy.AddYears(-1),
+            PlazoCantidad = 120, TipoDias = TipoDiasPlazoCobro.Judiciales, ClaveSolicitud = caratula,
         });
         Assert.True(result.IsSuccess, Errores(result));
-        return (expediente.ExpedienteId, result.Value!.EnvioCobro!.EntradaAgendaId);
+        return (expediente.ExpedienteId, result.Value.Envio.EntradaAgendaId);
     }
 
     private async Task<Result<EntradaAgendaResponse>> PosponerAsync(
@@ -720,6 +743,13 @@ public sealed class PosponerAgendaTests : IAsyncLifetime
     {
         await using var db = _base.CrearContexto();
         return (await Expedientes(db).ObtenerPorIdAsync(expedienteId)).Value!.EnvioCobro!;
+    }
+
+    private async Task<long> EnvioIdAsync(long expedienteId)
+    {
+        await using var db = _base.CrearContexto();
+        return await db.EnviosCobroExpedientes.Where(e => e.ExpedienteId == expedienteId)
+            .Select(e => e.EnvioCobroExpedienteId).SingleAsync();
     }
 
     private async Task<object> EnvioAsync(long expedienteId)

@@ -30,7 +30,12 @@ public class ExpedienteResponse
 
     public string? TipoTramite { get; set; }
 
+    // Compatibilidad: el envío vigente más reciente o, si no hay, el más reciente de cualquier
+    // estado. Null si el judicial no tiene envíos. Ver EnviosCobro en el detalle.
     public EnvioCobroResponse? EnvioCobro { get; set; }
+
+    // Tiene algún envío de cobro vigente (no anulado ni retirado), de cualquier administrativo.
+    public bool EnCobro { get; set; }
 
     public DateTime FechaCreacion { get; set; }
 

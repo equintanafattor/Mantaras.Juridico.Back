@@ -11,20 +11,18 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Mantaras.Juridico.Tests.Expedientes;
 
-// Clientes y cliente principal en GET /api/expedientes/cobro
-// (ExpedienteRepository.BuscarCobroAsync + ClientesExpedienteCobro.Resolver).
+// Clientes y cliente principal de cada judicial con el criterio de cobro
+// (ExpedienteRepository.BuscarAsync + ClientesExpedienteCobro.Resolver), como en GET /api/expedientes.
 // Cada test crea sus propios datos con una marca única y los borra al terminar.
 [Collection(ColeccionBaseAislada.Nombre)]
 public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
 {
     private readonly BaseAislada _base;
     private readonly string _marca = "COBROCLI " + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-    private static readonly DateOnly Hoy = new(2026, 11, 26);
 
     private Dictionary<string, long> _clientes = new();
     private Dictionary<string, long> _casos = new();
     private Dictionary<string, long> _expedientes = new();
-    private List<long> _entradas = new();
     private bool _creado;
 
     public ClientesCobroExpedientesTests(BaseAislada baseAislada)
@@ -41,9 +39,6 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
 
         await using var db = _base.CrearContexto();
         var ahora = DateTime.UtcNow;
-        var regla = await db.ReglasVencimiento.SingleAsync(x =>
-            x.Codigo == ReglaVencimiento.CodigoSeguimientoCobroJudicial
-        );
 
         Cliente NuevoCliente(string apellido, bool activo = true) => new()
         {
@@ -88,7 +83,7 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
         db.AddRange(cA, cB, cC, cD);
         db.AddRange(casos.Values);
 
-        // (clave, casos). Vencimientos crecientes: el orden del listado es determinista.
+        // (clave, casos). Misma fecha de creación: el listado los ordena por carátula.
         var definiciones = new (string Clave, string[] Casos)[]
         {
             ("e1 un caso con principal y secundario", new[] { "A+B" }),
@@ -101,8 +96,6 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
         };
 
         var expedientes = new Dictionary<string, Expediente>();
-        var generaciones = new List<AgendaGeneracionRegla>();
-        var dia = 0;
 
         foreach (var (clave, clavesCasos) in definiciones)
         {
@@ -117,26 +110,7 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
                 expediente.Casos.Add(new CasoExpediente { Caso = casos[claveCaso], Expediente = expediente });
             }
 
-            var entrada = new EntradaAgenda
-            {
-                TipoEntradaAgendaId = regla.TipoEntradaAgendaId, Titulo = $"{_marca} seguimiento {clave}",
-                FechaInicio = Hoy, FechaVencimiento = Hoy.AddDays(++dia),
-                FechaCreacion = ahora, UsuarioCreacion = "test",
-            };
-            var generacion = new AgendaGeneracionRegla
-            {
-                ReglaVencimientoId = regla.ReglaVencimientoId, EntradaAgenda = entrada, FechaBase = Hoy,
-                OrigenFechaBase = OrigenFechaBaseAgenda.ExpedienteJudicial, ExpedienteOrigen = expediente,
-                ClaveIdempotencia = $"{_marca} {clave}", FechaCreacion = ahora, UsuarioCreacion = "test",
-            };
-            expediente.EnviosCobro.Add(new EnvioCobroExpediente
-            {
-                TipoDocumento = TipoDocumentoCobro.Cedula, FechaEnvio = Hoy, AgendaGeneracionRegla = generacion,
-                FechaCreacion = ahora, UsuarioCreacion = "test",
-            });
-
             expedientes[clave[..2]] = expediente;
-            generaciones.Add(generacion);
             db.Add(expediente);
         }
 
@@ -146,7 +120,6 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
         _clientes = new() { ["A"] = cA.ClienteId, ["B"] = cB.ClienteId, ["C"] = cC.ClienteId, ["D"] = cD.ClienteId };
         _casos = casos.ToDictionary(x => x.Key, x => x.Value.CasoId);
         _expedientes = expedientes.ToDictionary(x => x.Key, x => x.Value.ExpedienteId);
-        _entradas = generaciones.Select(x => x.EntradaAgendaId).ToList();
     }
 
     public async Task DisposeAsync()
@@ -161,9 +134,6 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
         var casos = _casos.Values.ToArray();
         var clientes = _clientes.Values.ToArray();
 
-        await db.EnviosCobroExpedientes.Where(x => expedientes.Contains(x.ExpedienteId)).ExecuteDeleteAsync();
-        await db.AgendaGeneracionesReglas.Where(x => _entradas.Contains(x.EntradaAgendaId)).ExecuteDeleteAsync();
-        await db.EntradasAgenda.Where(x => _entradas.Contains(x.EntradaAgendaId)).ExecuteDeleteAsync();
         await db.CasosExpedientes.Where(x => expedientes.Contains(x.ExpedienteId)).ExecuteDeleteAsync();
         await db.Expedientes.Where(x => expedientes.Contains(x.ExpedienteId)).ExecuteDeleteAsync();
         await db.CasosClientes.Where(x => casos.Contains(x.CasoId)).ExecuteDeleteAsync();
@@ -187,9 +157,9 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
                 .Options
         );
         var repo = new ExpedienteRepository(db);
-        var expedientes = await repo.BuscarCobroAsync(_marca, true, null, false, Hoy, page, pageSize);
+        var expedientes = await repo.BuscarAsync(null, null, _marca, true, page, pageSize);
         var consultasListado = contador.Cantidad;
-        var total = await repo.ContarCobroAsync(_marca, true, null, false, Hoy);
+        var total = await repo.ContarAsync(null, null, _marca, true);
 
         var filas = expedientes
             .Select(expediente =>
@@ -296,7 +266,7 @@ public sealed class ClientesCobroExpedientesTests : IAsyncLifetime
         Assert.Equal(new[] { 3, 3, 1 }, new[] { p1.Filas.Length, p2.Filas.Length, p3.Filas.Length });
 
         var ids = p1.Filas.Concat(p2.Filas).Concat(p3.Filas).Select(x => x.ExpedienteId).ToArray();
-        // Orden por vencimiento: e1..e7, sin repetidos aunque e2 y e3 tengan varios casos y clientes.
+        // Orden por carátula: e1..e7, sin repetidos aunque e2 y e3 tengan varios casos y clientes.
         Assert.Equal(new[] { "e1", "e2", "e3", "e4", "e5", "e6", "e7" }.Select(x => _expedientes[x]), ids);
     }
 

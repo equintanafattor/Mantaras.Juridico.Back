@@ -28,6 +28,21 @@ public interface IExpedientesService
         CancellationToken cancellationToken = default
     );
 
+    // ---- Contrato anterior de cobro por judicial (rutas en retiro; ver docs/cobro-rutas-anteriores.md) ----
+
+    // Retira el judicial del seguimiento de cobro: retira sus envíos vigentes y cancela sus
+    // entradas de Agenda abiertas. Repetirlo devuelve el retiro original sin cambiar nada.
+    Task<Result<EnvioCobroResponse>> QuitarDeCobroAsync(
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    );
+
+    // Una fila por judicial con envíos, con el formato anterior.
+    Task<PagedResponse<ExpedienteCobroResponse>> BuscarCobroAsync(
+        BuscarExpedientesCobroRequest request,
+        CancellationToken cancellationToken = default
+    );
+
     // Agrega un administrativo al judicial sin tocar sus otros vínculos ni sus datos.
     // Repetirlo no duplica el vínculo: devuelve Creado = false.
     Task<Result<VinculoCasoExpedienteResponse>> VincularCasoAsync(
@@ -46,15 +61,4 @@ public interface IExpedientesService
         CancellationToken cancellationToken = default
     );
 
-    // Retira el judicial del seguimiento de cobro y cancela su entrada de Agenda si está abierta.
-    // Repetirlo devuelve el retiro original sin cambiar nada.
-    Task<Result<EnvioCobroResponse>> QuitarDeCobroAsync(
-        long expedienteId,
-        CancellationToken cancellationToken = default
-    );
-
-    Task<PagedResponse<ExpedienteCobroResponse>> BuscarCobroAsync(
-        BuscarExpedientesCobroRequest request,
-        CancellationToken cancellationToken = default
-    );
 }

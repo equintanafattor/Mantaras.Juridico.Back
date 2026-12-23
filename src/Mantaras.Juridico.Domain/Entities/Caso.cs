@@ -33,4 +33,8 @@ public class Caso : AuditableEntity
 
     public ICollection<CasoExpediente> Expedientes { get; set; } =
         new List<CasoExpediente>();
+
+    // Envíos de cobro atribuidos a este administrativo (ver EnvioCobroExpediente.CasoId).
+    public ICollection<EnvioCobroExpediente> EnviosCobro { get; set; } =
+        new List<EnvioCobroExpediente>();
 }

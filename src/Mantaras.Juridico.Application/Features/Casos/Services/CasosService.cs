@@ -192,6 +192,8 @@ public sealed class CasosService : ICasosService
                 TipoExpedienteAdministrativoId = caso.TipoExpedienteAdministrativoId,
                 TipoExpedienteAdministrativoNombre = caso.TipoExpedienteAdministrativo?.Nombre,
                 TipoExpedienteAdministrativoActivo = caso.TipoExpedienteAdministrativo?.Activo,
+                EsSentenciaJudicial = caso.TipoExpedienteAdministrativo?.Codigo
+                    == TipoExpedienteAdministrativo.CodigoSentenciaJudicial,
                 NumeroExpediente = expediente.NumeroExpediente,
                 Caratula = expediente.Caratula,
                 FechaCreacion = fechaCreacion,
@@ -488,6 +490,8 @@ public sealed class CasosService : ICasosService
             TipoExpedienteAdministrativoId = caso.TipoExpedienteAdministrativoId,
             TipoExpedienteAdministrativoNombre = caso.TipoExpedienteAdministrativo?.Nombre,
             TipoExpedienteAdministrativoActivo = caso.TipoExpedienteAdministrativo?.Activo,
+            EsSentenciaJudicial = caso.TipoExpedienteAdministrativo?.Codigo
+                == TipoExpedienteAdministrativo.CodigoSentenciaJudicial,
             Clientes = caso
                 .Clientes.OrderByDescending(x => x.EsPrincipal)
                 .ThenBy(x => x.Cliente.Apellido)
@@ -546,6 +550,8 @@ public sealed class CasosService : ICasosService
             TipoExpedienteAdministrativoId = caso.TipoExpedienteAdministrativoId,
             TipoExpedienteAdministrativoNombre = caso.TipoExpedienteAdministrativo?.Nombre,
             TipoExpedienteAdministrativoActivo = caso.TipoExpedienteAdministrativo?.Activo,
+            EsSentenciaJudicial = caso.TipoExpedienteAdministrativo?.Codigo
+                == TipoExpedienteAdministrativo.CodigoSentenciaJudicial,
             Clientes = caso
                 .Clientes.OrderByDescending(x => x.EsPrincipal)
                 .ThenBy(x => x.Cliente.Apellido)

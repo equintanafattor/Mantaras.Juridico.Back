@@ -16,5 +16,12 @@ public sealed class CasoExpedienteResponse
 
     public bool? TipoBeneficioActivo { get; set; }
 
+    public long? TipoExpedienteAdministrativoId { get; set; }
+
+    public string? TipoExpedienteAdministrativoNombre { get; set; }
+
+    // Es un administrativo de cobro (tipo con código SENTENCIA_JUDICIAL).
+    public bool EsSentenciaJudicial { get; set; }
+
     public bool Activo { get; set; }
 }

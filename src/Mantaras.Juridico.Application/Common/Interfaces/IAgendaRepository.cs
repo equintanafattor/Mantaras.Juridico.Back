@@ -22,7 +22,8 @@ public interface IAgendaRepository
         CancellationToken cancellationToken = default
     );
 
-    // De las entradas indicadas, las que son el seguimiento de un envío retirado de cobro.
+    // De las entradas indicadas, las que son el seguimiento de un envío de cobro retirado o
+    // anulado: no se reabren ni se posponen.
     Task<IReadOnlySet<long>> ObtenerRetiradasDeCobroAsync(
         IReadOnlyCollection<long> entradaAgendaIds,
         CancellationToken cancellationToken = default

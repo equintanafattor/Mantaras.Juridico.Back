@@ -1,0 +1,31 @@
+                t                 | count |               md5                
+----------------------------------+-------+----------------------------------
+ AgendaGeneracionesReglas         |     4 | 35f762cc946a88c16cc38f16d9a97f00
+ AspNetUsers                      |     2 | a83a9710f0c54e46a35dba895b56e195
+ Casos                            |    30 | fad4f523f777be1539290234e07edd6b
+ CasosClientes                    |    33 | d9fdfebd911658f8bb65ecf219ff88d8
+ CasosExpedientes                 |    28 | b0bedea4be20dfd7f3bc7b58428ed680
+ Clientes                         |   616 | daaa3cb2fb0a80169511e512bc38f509
+ DiasInhabiles                    |    79 | 830eb4d3f2895e75a6c47d8b5fff978d
+ EntradasAgenda                   |     9 | b6b4dc3698c9a55329567c7a7653c89e
+ EntradasAgendaCasos              |     4 | 62f5d470460f12ecace7614761179f77
+ EntradasAgendaClientes           |     3 | af09165ed81c60743c4e224851746e90
+ EntradasAgendaExpedientes        |     6 | 984d2791e04c9eba6789d0660942cba0
+ EnviosCobro(columnas originales) |     3 | face4805c0c9a47b021316c02a1a54db
+ Expedientes                      |    25 | de931116ce180cc0294dd74dde1724af
+ HojasResumenCasos                |     3 | 2cbbb237dfd6489b383cd7eb3785dac5
+ Juzgados                         |    10 | b60b1271b0c11d41a20b3396b0bc53ad
+ Observaciones                    |    44 | 3712f354cfac0af293312d085d795744
+ OpcionesCatalogo                 |    20 | e7921c8e6c6e80004011268f95fb806c
+ RecordatoriosAgenda              |     8 | ba2af9ac67230ab0d6ef6086f80fd35e
+ ReglasVencimiento                |     3 | 8bacd8d138a1495b77668674c3fac002
+ TiposExpAdm(columnas originales) |    10 | d3f55c9a75fa4e44084020aab93e21b1
+
+      t      | count |                 max                  
+-------------+-------+--------------------------------------
+ migraciones |    29 | 20261217211948_SeguimientoMovimiento
+
+      t      | caso | judicial | envio | agr | entrada | recordatorio 
+-------------+------+----------+-------+-----+---------+--------------
+ ids maximos |   30 |       25 |     3 |   4 |       9 |            8
+

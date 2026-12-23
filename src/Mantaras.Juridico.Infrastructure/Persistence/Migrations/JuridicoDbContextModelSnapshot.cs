@@ -647,8 +647,18 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<long>("AgendaGeneracionReglaId")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("CasoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ClaveSolicitud")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<long>("ExpedienteId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("FechaAnulacion")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("timestamp with time zone");
@@ -662,8 +672,22 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("FechaRetiro")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("MotivoAnulacion")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("PlazoCantidad")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PlazoTipoDias")
+                        .HasColumnType("integer");
+
                     b.Property<int>("TipoDocumento")
                         .HasColumnType("integer");
+
+                    b.Property<string>("UsuarioAnulacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("UsuarioCreacion")
                         .HasMaxLength(100)
@@ -682,12 +706,22 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                     b.HasIndex("AgendaGeneracionReglaId")
                         .IsUnique();
 
-                    b.HasIndex("ExpedienteId")
+                    b.HasIndex("CasoId");
+
+                    b.HasIndex("ExpedienteId");
+
+                    b.HasIndex("CasoId", "ClaveSolicitud")
                         .IsUnique()
-                        .HasFilter("\"Activo\"");
+                        .HasFilter("\"ClaveSolicitud\" IS NOT NULL");
 
                     b.ToTable("EnviosCobroExpedientes", null, t =>
                         {
+                            t.HasCheckConstraint("CK_EnviosCobroExpedientes_Anulacion", "num_nonnulls(\"FechaAnulacion\", \"UsuarioAnulacion\") IN (0, 2) AND (\"MotivoAnulacion\" IS NULL OR \"FechaAnulacion\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_EnviosCobroExpedientes_AnuladoORetirado", "num_nonnulls(\"FechaAnulacion\", \"FechaRetiro\") <= 1");
+
+                            t.HasCheckConstraint("CK_EnviosCobroExpedientes_Plazo", "num_nonnulls(\"PlazoCantidad\", \"PlazoTipoDias\") IN (0, 2) AND (\"PlazoCantidad\" IS NULL OR \"PlazoCantidad\" BETWEEN 1 AND 3650) AND (\"PlazoTipoDias\" IS NULL OR \"PlazoTipoDias\" IN (1, 2))");
+
                             t.HasCheckConstraint("CK_EnviosCobroExpedientes_Retiro", "num_nonnulls(\"FechaRetiro\", \"UsuarioRetiro\") IN (0, 2)");
                         });
                 });
@@ -1615,6 +1649,10 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("timestamp with time zone");
 
@@ -1635,6 +1673,10 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("TipoExpedienteAdministrativoId");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasFilter("\"Codigo\" IS NOT NULL");
 
                     b.HasIndex("Nombre")
                         .IsUnique();
@@ -2072,6 +2114,12 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Mantaras.Juridico.Domain.Entities.Caso", "Caso")
+                        .WithMany("EnviosCobro")
+                        .HasForeignKey("CasoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Mantaras.Juridico.Domain.Entities.Expediente", "Expediente")
                         .WithMany("EnviosCobro")
                         .HasForeignKey("ExpedienteId")
@@ -2079,6 +2127,8 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("AgendaGeneracionRegla");
+
+                    b.Navigation("Caso");
 
                     b.Navigation("Expediente");
                 });
@@ -2287,6 +2337,8 @@ namespace Mantaras.Juridico.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Mantaras.Juridico.Domain.Entities.Caso", b =>
                 {
                     b.Navigation("Clientes");
+
+                    b.Navigation("EnviosCobro");
 
                     b.Navigation("Expedientes");
 

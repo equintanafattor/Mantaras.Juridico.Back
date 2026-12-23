@@ -111,7 +111,7 @@ public static class AgendaErrors
 
     public static readonly Error SeguimientoRetiradoDeCobro = new(
         "Agenda.SeguimientoRetiradoDeCobro",
-        "No se puede reabrir este seguimiento porque el expediente fue retirado de cobro."
+        "No se puede reabrir este seguimiento porque su envío de cobro fue retirado o anulado. Para seguir, registrá un envío nuevo."
     );
 
     public static readonly Error PosponerSeguimientoCobro = new(

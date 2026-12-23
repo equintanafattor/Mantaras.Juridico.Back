@@ -54,6 +54,7 @@ public static class ExpedienteErrors
         "El caso ya tiene un expediente principal."
     );
 
+    // Contrato anterior de cobro por judicial (PUT con envioCobro, quitar-de-cobro). Ver CobroLegado.
     public static readonly Error EnvioCobroYaRegistrado = new(
         "Expedientes.EnvioCobroYaRegistrado",
         "El expediente ya tiene un envío de cobro registrado con otros datos. La corrección, el reenvío y la anulación de envíos todavía no están habilitados."
@@ -72,5 +73,21 @@ public static class ExpedienteErrors
     public static readonly Error SeguimientoCobroYaGenerado = new(
         "Expedientes.SeguimientoCobroYaGenerado",
         "Ya existe un seguimiento de cobro generado para ese envío."
+    );
+
+    // Nuevo en el contrato anterior: cada envío pertenece a un administrativo.
+    public static readonly Error EnvioCobroSinAdministrativo = new(
+        "Expedientes.EnvioCobroSinAdministrativo",
+        "Para registrar un envío de cobro, el expediente judicial tiene que estar vinculado a un administrativo."
+    );
+
+    public static readonly Error EnvioCobroAdministrativoAmbiguo = new(
+        "Expedientes.EnvioCobroAdministrativoAmbiguo",
+        "El expediente judicial está vinculado a varios administrativos y no se puede saber a cuál corresponde el envío de cobro. Registrá el envío desde el administrativo que corresponda."
+    );
+
+    public static readonly Error QuitarDeCobroVariosEnvios = new(
+        "Expedientes.QuitarDeCobroVariosEnvios",
+        "El expediente judicial tiene más de un envío de cobro vigente. Gestioná cada envío desde el administrativo que corresponda."
     );
 }

@@ -2,12 +2,14 @@ using Mantaras.Juridico.Application.Common.Interfaces;
 using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Agenda.Requests;
 using Mantaras.Juridico.Application.Features.Agenda.Services;
+using Mantaras.Juridico.Application.Features.Cobro.Requests;
 using Mantaras.Juridico.Application.Features.Expedientes.Requests;
 using Mantaras.Juridico.Application.Features.Expedientes.Services;
 using Mantaras.Juridico.Domain.Entities;
 using Mantaras.Juridico.Domain.Enums;
 using Mantaras.Juridico.Infrastructure.Persistence;
 using Mantaras.Juridico.Infrastructure.Persistence.Repositories;
+using Mantaras.Juridico.Tests.Cobro;
 using Mantaras.Juridico.Tests.DiasInhabiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -88,9 +90,18 @@ public sealed class VencimientoDeReglaTests : IAsyncLifetime
         return (regla.ReglaVencimientoId, pedido, result.Value!.Entrada.EntradaAgendaId);
     }
 
+    // Envío registrado en un administrativo SENTENCIA JUDICIAL, dentro de la transacción de la prueba.
     private async Task<(long ExpedienteId, long CasoId, long EntradaId)> CrearCobroAsync(string nombre)
     {
-        var caso = new Caso { Titulo = $"{_marca} {nombre}", FaseInterna = "PRUEBA", FechaCreacion = DateTime.UtcNow, Activo = true };
+        var tipoSentencia = await _db.TiposExpedienteAdministrativo
+            .Where(x => x.Codigo == TipoExpedienteAdministrativo.CodigoSentenciaJudicial)
+            .Select(x => x.TipoExpedienteAdministrativoId)
+            .SingleAsync();
+        var caso = new Caso
+        {
+            Titulo = $"{_marca} {nombre}", FaseInterna = "PRUEBA", FechaCreacion = DateTime.UtcNow, Activo = true,
+            TipoExpedienteAdministrativoId = tipoSentencia,
+        };
         var expediente = new Expediente
         {
             Caratula = $"{_marca} {nombre}", TipoExpediente = TipoExpediente.Principal, Activo = true,
@@ -101,12 +112,20 @@ public sealed class VencimientoDeReglaTests : IAsyncLifetime
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
 
-        var result = await _expedientes.ActualizarAsync(
-            expediente.ExpedienteId,
-            PedidoExpediente(caso.CasoId, expediente.Caratula, conEnvio: true)
-        );
+        var result = await RegistrarEnvioAsync(caso.CasoId, expediente.ExpedienteId, $"{_marca} {nombre}");
         Assert.True(result.IsSuccess, string.Join(", ", result.Errors.Select(x => x.Code)));
-        return (expediente.ExpedienteId, caso.CasoId, result.Value!.EnvioCobro!.EntradaAgendaId);
+        return (expediente.ExpedienteId, caso.CasoId, result.Value.Envio.EntradaAgendaId);
+    }
+
+    private Task<Application.Common.Results.Result<(Application.Features.Expedientes.Responses.EnvioCobroResponse Envio, bool Creado)>>
+        RegistrarEnvioAsync(long casoId, long expedienteId, string clave)
+    {
+        _db.ChangeTracker.Clear();
+        return Cobros.Servicio(_db, "pruebas-carga-simple").RegistrarEnvioAsync(casoId, new RegistrarEnvioCobroAdministrativoRequest
+        {
+            ExpedienteId = expedienteId, TipoDocumento = TipoDocumentoCobro.Cedula, FechaEnvio = Hoy,
+            PlazoCantidad = 120, TipoDias = TipoDiasPlazoCobro.Judiciales, ClaveSolicitud = clave,
+        });
     }
 
     private static ActualizarExpedienteRequest PedidoExpediente(long casoId, string caratula, bool conEnvio) => new()
@@ -143,13 +162,16 @@ public sealed class VencimientoDeReglaTests : IAsyncLifetime
     private async Task<long[]> CobroAsync(bool? vencido = null)
     {
         _db.ChangeTracker.Clear();
-        var pagina = await _expedientes.BuscarCobroAsync(new BuscarExpedientesCobroRequest
+        var pagina = await Cobros.Servicio(_db, "consulta").BuscarAsync(new BuscarCobroRequest
         {
             Busqueda = _marca, SeguimientoVencido = vencido, PageSize = 100,
         });
         Assert.Equal(pagina.Items.Count, pagina.TotalItems);
-        Assert.All(pagina.Items, x => Assert.True(vencido is null || x.EnvioCobro.SeguimientoVencido == vencido));
-        return pagina.Items.Select(x => x.ExpedienteId).ToArray();
+        Assert.All(pagina.Items, x => Assert.True(vencido is null || x.TieneVencidos == vencido));
+        Assert.All(pagina.Items, x => Assert.Equal(
+            x.TieneVencidos, x.Judiciales.SelectMany(j => j.Envios).Any(e => e.SeguimientoVencido)
+        ));
+        return pagina.Items.Select(x => Assert.Single(x.Judiciales).ExpedienteId).ToArray();
     }
 
     [FactConBase]
@@ -257,11 +279,16 @@ public sealed class VencimientoDeReglaTests : IAsyncLifetime
         Assert.Equal(Hoy, edicion.Value.EnvioCobro!.FechaSeguimiento);
         Assert.Null(edicion.Value.EnvioCobro.FechaVencimiento);
 
-        // Repetir el mismo envío no crea otro seguimiento.
+        // Contrato anterior: el mismo envío por el judicial (PUT con envioCobro) no crea otro seguimiento.
         _db.ChangeTracker.Clear();
-        var reintento = await _expedientes.ActualizarAsync(
+        var desdeJudicial = await _expedientes.ActualizarAsync(
             afectado.ExpedienteId, PedidoExpediente(afectado.CasoId, $"{_marca} editada", conEnvio: true));
-        Assert.Equal(afectado.EntradaId, reintento.Value!.EnvioCobro!.EntradaAgendaId);
+        Assert.Equal(afectado.EntradaId, desdeJudicial.Value!.EnvioCobro!.EntradaAgendaId);
+
+        // Repetir el mismo envío no crea otro seguimiento.
+        var reintento = await RegistrarEnvioAsync(afectado.CasoId, afectado.ExpedienteId, $"{_marca} afectado");
+        Assert.False(reintento.Value.Creado);
+        Assert.Equal(afectado.EntradaId, reintento.Value.Envio.EntradaAgendaId);
 
         // Cuando el estudio carga el vencimiento, la respuesta deja de usar la de respaldo.
         var pedido = await PedidoEdicionAsync(afectado.EntradaId);

@@ -94,7 +94,7 @@ public sealed class AgendaRepository : IAgendaRepository
 
         var ids = await _dbContext.EnviosCobroExpedientes
             .Where(x =>
-                x.FechaRetiro != null
+                (x.FechaRetiro != null || x.FechaAnulacion != null)
                 && entradaAgendaIds.Contains(x.AgendaGeneracionRegla.EntradaAgendaId)
             )
             .Select(x => x.AgendaGeneracionRegla.EntradaAgendaId)

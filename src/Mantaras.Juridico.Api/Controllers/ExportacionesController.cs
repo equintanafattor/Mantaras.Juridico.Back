@@ -1,11 +1,14 @@
 using Mantaras.Juridico.Api.Contracts;
 using Mantaras.Juridico.Api.Exportaciones;
+using Mantaras.Juridico.Api.Middleware;
 using Mantaras.Juridico.Application.Common.Pagination;
 using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Casos.Requests;
 using Mantaras.Juridico.Application.Features.Casos.Services;
 using Mantaras.Juridico.Application.Features.Clientes.Requests;
 using Mantaras.Juridico.Application.Features.Clientes.Services;
+using Mantaras.Juridico.Application.Features.Cobro.Requests;
+using Mantaras.Juridico.Application.Features.Cobro.Services;
 using Mantaras.Juridico.Application.Features.Expedientes.Requests;
 using Mantaras.Juridico.Application.Features.Expedientes.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -18,7 +21,8 @@ namespace Mantaras.Juridico.Api.Controllers;
 [Authorize]
 [Route("api")]
 public sealed class ExportacionesController(
-    IClientesService clientes, ICasosService casos, IExpedientesService expedientes) : ControllerBase
+    IClientesService clientes, ICasosService casos, IExpedientesService expedientes, ICobroService cobro)
+    : ControllerBase
 {
     private const int MaxFilas = 5_000;
 
@@ -64,11 +68,13 @@ public sealed class ExportacionesController(
     [HttpGet("expedientes/exportar/columnas")]
     public IActionResult ColumnasJudiciales() => Ok(Describir(CatalogosListados.Judiciales));
 
+    // Contrato anterior: archivo fijo, una fila por judicial. Reemplazo: GET /api/cobro/exportar.
     [HttpGet("expedientes/cobro/exportar")]
-    public async Task<IActionResult> ExportarCobro(
+    [RutaAnteriorCobro]
+    public async Task<IActionResult> ExportarCobroAnterior(
         [FromQuery] BuscarExpedientesCobroRequest request, CancellationToken cancellationToken)
     {
-        // Cobro conserva su archivo fijo hasta integrar su rediseño: una selección no se ignora en silencio.
+        // Este archivo es fijo: una selección no se ignora en silencio.
         if (Request.Query.ContainsKey(ParametroColumnas))
         {
             return Error("Exportacion.SeleccionNoDisponible",
@@ -92,6 +98,28 @@ public sealed class ExportacionesController(
                     CatalogosListados.Estado(item.Activo), envio.Retirado ? "Sí" : "No",
                     envio.FechaRetiro.HasValue ? CatalogosListados.HoraArgentina(envio.FechaRetiro.Value) : null, envio.UsuarioRetiro];
             }, cancellationToken);
+    }
+
+    [HttpGet("cobro/exportar/columnas")]
+    public IActionResult ColumnasCobro() => Ok(Describir(CatalogosListados.Cobro));
+
+    // Mismos filtros que GET /api/cobro. El límite de 5.000 cuenta administrativos y filas (envíos).
+    [HttpGet("cobro/exportar")]
+    public async Task<IActionResult> ExportarCobro(
+        [FromQuery] BuscarCobroRequest request, CancellationToken cancellationToken)
+    {
+        if (Seleccionar(CatalogosListados.Cobro, out var columnas) is { } error) return error;
+        request.PrepararExportacion(MaxFilas);
+        var resultados = await cobro.BuscarAsync(request, cancellationToken);
+        var filas = CatalogosListados.FilasCobro(resultados.Items);
+        var pagina = new PagedResponse<FilaCobro>
+        {
+            Items = filas,
+            Page = 1,
+            PageSize = resultados.PageSize,
+            TotalItems = Math.Max(resultados.TotalItems, filas.Count),
+        };
+        return Exportar("Cobro", "cobro", pagina, columnas, cancellationToken);
     }
 
     private IActionResult Exportar<T>(

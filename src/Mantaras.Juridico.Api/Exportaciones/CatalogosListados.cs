@@ -1,5 +1,6 @@
 using Mantaras.Juridico.Application.Features.Casos.Responses;
 using Mantaras.Juridico.Application.Features.Clientes.Responses;
+using Mantaras.Juridico.Application.Features.Cobro.Responses;
 using Mantaras.Juridico.Application.Features.Expedientes.Responses;
 using Mantaras.Juridico.Domain.Enums;
 
@@ -9,6 +10,9 @@ namespace Mantaras.Juridico.Api.Exportaciones;
 // Las predeterminadas reproducen el archivo anterior a la selección de columnas, en el mismo orden.
 // Fuera de todo catálogo: ClaveSeguridadSocial, credenciales y datos de usuarios o sesión
 // (no están en las respuestas de listado que se proyectan acá).
+internal sealed record FilaCobro(
+    AdministrativoCobroResponse Administrativo, JudicialCobroResponse? Judicial, EnvioCobroResponse? Envio);
+
 internal static class CatalogosListados
 {
     private static readonly TimeZoneInfo ZonaArgentina = TimeZoneInfo.FindSystemTimeZoneById(
@@ -68,12 +72,70 @@ internal static class CatalogosListados
         new("numeroBeneficio", "N.º beneficio (administrativos)", false,
             x => Unir(x.Casos.Select(c => c.NumeroBeneficio).OfType<string>()
                 .Where(numero => numero.Length > 0).Distinct(StringComparer.Ordinal))),
-        // Mismo criterio que GET /api/expedientes/cobro sin incluirRetirados: envío activo y no retirado.
-        new("enCobro", "En cobro", false, x => x.EnvioCobro is { Retirado: false } ? "Sí" : "No"),
+        // Mismo criterio que GET /api/cobro sin incluirHistoricos: algún envío vigente (ni anulado ni retirado).
+        new("enCobro", "En cobro", false, x => x.EnCobro ? "Sí" : "No"),
         new("fechaAlta", "Fecha de alta", false, x => HoraArgentina(x.FechaCreacion)),
         new("fechaModificacion", "Última modificación", false,
             x => x.FechaModificacion is { } fecha ? HoraArgentina(fecha) : null),
         new("estado", "Estado", true, x => Estado(x.Activo)));
+
+    // Una fila por envío (con los datos del administrativo y del judicial repetidos), más una por
+    // cada administrativo sin envíos visibles, con las columnas del envío vacías.
+    public static readonly CatalogoExportacion<FilaCobro> Cobro = new(
+        new("administrativo", "Administrativo", true, x => x.Administrativo.Titulo),
+        new("numeroAnses", "N.º expediente ANSES", false, x => x.Administrativo.NumeroExpedienteAnses),
+        new("numeroBeneficio", "N.º beneficio", false, x => x.Administrativo.NumeroBeneficio),
+        new("tipoAdministrativo", "Tipo de administrativo", false, x => x.Administrativo.TipoExpedienteAdministrativoNombre),
+        new("estadoAdministrativo", "Estado del administrativo", false, x => Estado(x.Administrativo.Activo)),
+        new("clientes", "Clientes", true, x => Unir(x.Administrativo.Clientes.Select(c => c.NombreCompleto))),
+        new("clientePrincipal", "Cliente principal", true,
+            x => x.Administrativo.Clientes.FirstOrDefault(c => c.ClienteId == x.Administrativo.ClientePrincipalId)?.NombreCompleto),
+        // Sin envío: los judiciales del administrativo, unidos.
+        new("caratula", "Carátula judicial", true, x => DelJudicial(x, j => j.Caratula)),
+        new("numeroExpediente", "N.º judicial", true, x => DelJudicial(x, j => j.NumeroExpediente)),
+        new("juzgado", "Juzgado", false, x => DelJudicial(x, j => j.JuzgadoNombre)),
+        new("estadoJudicial", "Estado del judicial", false, x => DelJudicial(x, j => Estado(j.Activo))),
+        new("otrosAdministrativos", "Otros administrativos del judicial", false,
+            x => x.Judicial is null ? null : Unir(x.Judicial.OtrosCasos.Select(c => c.Titulo))),
+        new("documento", "Documento", true,
+            x => x.Envio is null ? null : x.Envio.TipoDocumento == TipoDocumentoCobro.Cedula ? "Cédula" : "Oficio"),
+        new("fechaEnvio", "Fecha de envío", true, x => x.Envio?.FechaEnvio),
+        new("plazo", "Plazo", true, x => x.Envio is null ? null : x.Envio.Plazo?.Descripcion ?? "Plazo no registrado"),
+        new("vencimiento", "Vencimiento", true, x => x.Envio?.FechaVencimiento),
+        new("fechaAgenda", "Fecha en Agenda (referencia)", true,
+            x => x.Envio is { FechaVencimiento: null } envio ? envio.FechaSeguimiento : null),
+        new("diasParaSeguimiento", "Días para el seguimiento", false, x => (decimal?)x.Envio?.DiasParaSeguimiento),
+        new("estadoSeguimiento", "Estado del seguimiento", true,
+            x => x.Envio is null ? null : EstadoSeguimiento(x.Envio.EstadoSeguimiento)),
+        new("estadoEnvio", "Estado del envío", true, x => x.Envio?.Estado.ToString()),
+        new("registradoEl", "Registrado el", false, x => x.Envio is null ? null : HoraArgentina(x.Envio.FechaRegistro)),
+        new("registradoPor", "Registrado por", false, x => x.Envio?.UsuarioRegistro),
+        new("anuladoEl", "Anulado el", false,
+            x => x.Envio?.FechaAnulacion is { } fecha ? HoraArgentina(fecha) : null),
+        new("anuladoPor", "Anulado por", false, x => x.Envio?.UsuarioAnulacion),
+        new("motivoAnulacion", "Motivo de anulación", false, x => x.Envio?.MotivoAnulacion),
+        new("retiradoEl", "Retirado el", false,
+            x => x.Envio?.FechaRetiro is { } fecha ? HoraArgentina(fecha) : null),
+        new("retiradoPor", "Retirado por", false, x => x.Envio?.UsuarioRetiro));
+
+    public static IReadOnlyList<FilaCobro> FilasCobro(IEnumerable<AdministrativoCobroResponse> administrativos) =>
+        administrativos
+            .SelectMany(administrativo =>
+            {
+                var filas = administrativo.Judiciales
+                    .SelectMany(judicial => judicial.Envios.Select(envio => new FilaCobro(administrativo, judicial, envio)))
+                    .ToArray();
+                return filas.Length > 0 ? filas : [new FilaCobro(administrativo, null, null)];
+            })
+            .ToArray();
+
+    private static string? DelJudicial(FilaCobro fila, Func<JudicialCobroResponse, string?> valor) =>
+        fila.Judicial is { } judicial
+            ? valor(judicial)
+            : Unir(fila.Administrativo.Judiciales.Select(valor).OfType<string>());
+
+    private static string EstadoSeguimiento(EstadoEntradaAgenda estado) =>
+        estado == EstadoEntradaAgenda.EnCurso ? "En curso" : estado.ToString();
 
     public static string Estado(bool activo) => activo ? "Activo" : "Inactivo";
 

@@ -55,6 +55,7 @@ public sealed class CasoRepository : ICasoRepository
         return await _dbContext.Casos
             .Where(x => casoIds.Contains(x.CasoId) && x.Activo)
             .Include(x => x.TipoBeneficio)
+            .Include(x => x.TipoExpedienteAdministrativo)
             .ToListAsync(cancellationToken);
     }
 

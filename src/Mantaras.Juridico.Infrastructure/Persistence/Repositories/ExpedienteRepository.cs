@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Mantaras.Juridico.Application.Common.Interfaces;
 using Mantaras.Juridico.Domain.Entities;
 using Mantaras.Juridico.Domain.Enums;
@@ -25,6 +26,9 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             .Include(x => x.Casos)
                 .ThenInclude(x => x.Caso)
                     .ThenInclude(x => x.TipoBeneficio)
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.TipoExpedienteAdministrativo)
             .Include(x => x.EnviosCobro.Where(envio => envio.Activo))
                 .ThenInclude(x => x.AgendaGeneracionRegla)
                     .ThenInclude(x => x.EntradaAgenda)
@@ -45,6 +49,9 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             .Include(x => x.Casos)
                 .ThenInclude(x => x.Caso)
                     .ThenInclude(x => x.TipoBeneficio)
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.TipoExpedienteAdministrativo)
             .Include(x => x.EnviosCobro.Where(envio => envio.Activo))
                 .ThenInclude(x => x.AgendaGeneracionRegla)
                     .ThenInclude(x => x.EntradaAgenda)
@@ -89,6 +96,9 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             .Include(x => x.Casos)
                 .ThenInclude(x => x.Caso)
                     .ThenInclude(x => x.TipoBeneficio)
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.TipoExpedienteAdministrativo)
             // Clientes de los casos para resolver el cliente principal, en la misma consulta.
             .Include(x => x.Casos)
                 .ThenInclude(x => x.Caso)
@@ -118,68 +128,6 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             juzgadoId,
             busqueda,
             soloActivos
-        ).CountAsync(cancellationToken);
-    }
-
-    public async Task<IReadOnlyCollection<Expediente>> BuscarCobroAsync(
-        string? busqueda,
-        bool soloActivos,
-        bool? seguimientoVencido,
-        bool incluirRetirados,
-        DateOnly fechaActual,
-        int page,
-        int pageSize,
-        CancellationToken cancellationToken = default
-    )
-    {
-        return await ConstruirConsultaCobro(
-            busqueda,
-            soloActivos,
-            seguimientoVencido,
-            incluirRetirados,
-            fechaActual
-        )
-            .Include(x => x.Juzgado)
-            .Include(x => x.Casos)
-                .ThenInclude(x => x.Caso)
-                    .ThenInclude(x => x.TipoBeneficio)
-            // Clientes de los casos para resolver el cliente principal, en la misma consulta.
-            .Include(x => x.Casos)
-                .ThenInclude(x => x.Caso)
-                    .ThenInclude(x => x.Clientes)
-                        .ThenInclude(x => x.Cliente)
-            .Include(x => x.EnviosCobro.Where(envio => envio.Activo))
-                .ThenInclude(x => x.AgendaGeneracionRegla)
-                    .ThenInclude(x => x.EntradaAgenda)
-            .OrderBy(x => x.EnviosCobro
-                .Where(envio => envio.Activo)
-                .Min(envio =>
-                    envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
-                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
-                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio
-                ))
-            .ThenBy(x => x.ExpedienteId)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
-    }
-
-    public Task<int> ContarCobroAsync(
-        string? busqueda,
-        bool soloActivos,
-        bool? seguimientoVencido,
-        bool incluirRetirados,
-        DateOnly fechaActual,
-        CancellationToken cancellationToken = default
-    )
-    {
-        return ConstruirConsultaCobro(
-            busqueda,
-            soloActivos,
-            seguimientoVencido,
-            incluirRetirados,
-            fechaActual
         ).CountAsync(cancellationToken);
     }
 
@@ -214,7 +162,83 @@ public sealed class ExpedienteRepository : IExpedienteRepository
         );
     }
 
-    public Task<ITransaccion> IniciarRetiroCobroAsync(
+    // ---- Contrato anterior de cobro por judicial (GET /api/expedientes/cobro) ----
+
+    public async Task<IReadOnlyCollection<Expediente>> BuscarCobroAsync(
+        string? busqueda,
+        bool soloActivos,
+        bool? seguimientoVencido,
+        bool incluirRetirados,
+        DateOnly fechaActual,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await ConstruirConsultaCobro(
+            busqueda,
+            soloActivos,
+            seguimientoVencido,
+            incluirRetirados,
+            fechaActual
+        )
+            .Include(x => x.Juzgado)
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.TipoBeneficio)
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.TipoExpedienteAdministrativo)
+            // Clientes de los casos para resolver el cliente principal, en la misma consulta.
+            .Include(x => x.Casos)
+                .ThenInclude(x => x.Caso)
+                    .ThenInclude(x => x.Clientes)
+                        .ThenInclude(x => x.Cliente)
+            .Include(x => x.EnviosCobro.Where(envio => envio.Activo))
+                .ThenInclude(x => x.AgendaGeneracionRegla)
+                    .ThenInclude(x => x.EntradaAgenda)
+            // Primero por el seguimiento más próximo de los envíos vigentes; los judiciales que
+            // solo tienen envíos retirados o anulados, después, por la fecha de esos envíos.
+            .OrderBy(x => x.EnviosCobro
+                .Where(envio => envio.Activo && envio.FechaRetiro == null && envio.FechaAnulacion == null)
+                .Min(envio =>
+                    envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio
+                ))
+            .ThenBy(x => x.EnviosCobro
+                .Where(envio => envio.Activo)
+                .Min(envio =>
+                    envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
+                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio
+                ))
+            .ThenBy(x => x.ExpedienteId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> ContarCobroAsync(
+        string? busqueda,
+        bool soloActivos,
+        bool? seguimientoVencido,
+        bool incluirRetirados,
+        DateOnly fechaActual,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return ConstruirConsultaCobro(
+            busqueda,
+            soloActivos,
+            seguimientoVencido,
+            incluirRetirados,
+            fechaActual
+        ).CountAsync(cancellationToken);
+    }
+
+    public Task<ITransaccion> IniciarRegistroCobroAsync(
         long expedienteId,
         CancellationToken cancellationToken = default
     )
@@ -223,8 +247,26 @@ public sealed class ExpedienteRepository : IExpedienteRepository
             _dbContext,
             cancellationToken,
             $"""
+            SELECT 1 FROM "Expedientes"
+            WHERE "ExpedienteId" = {expedienteId}
+            FOR NO KEY UPDATE
+            """
+        );
+    }
+
+    public Task<ITransaccion> IniciarRetiroCobroAsync(
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        // Mismo orden que la anulación (envío, después entrada): no se cruzan.
+        return TransaccionConBloqueo.IniciarAsync(
+            _dbContext,
+            cancellationToken,
+            $"""
             SELECT 1 FROM "EnviosCobroExpedientes"
             WHERE "ExpedienteId" = {expedienteId} AND "Activo"
+            ORDER BY "EnvioCobroExpedienteId"
             FOR NO KEY UPDATE
             """,
             $"""
@@ -236,10 +278,51 @@ public sealed class ExpedienteRepository : IExpedienteRepository
                     ON generacion."AgendaGeneracionReglaId" = envio."AgendaGeneracionReglaId"
                 WHERE envio."ExpedienteId" = {expedienteId} AND envio."Activo"
             )
+            ORDER BY "EntradaAgendaId"
             FOR NO KEY UPDATE
             """
         );
     }
+
+    private IQueryable<Expediente> ConstruirConsultaCobro(
+        string? busqueda,
+        bool soloActivos,
+        bool? seguimientoVencido,
+        bool incluirRetirados,
+        DateOnly fechaActual
+    )
+    {
+        // Para el contrato anterior, un envío anulado cuenta como retirado.
+        var query = ConstruirConsulta(null, null, busqueda, soloActivos)
+            .Where(x => x.EnviosCobro.Any(envio =>
+                envio.Activo
+                && (incluirRetirados || (envio.FechaRetiro == null && envio.FechaAnulacion == null))
+            ));
+
+        // Mismo criterio que Agenda: vencido = entrada abierta con fecha pasada (CriteriosAgenda.FechaDeRegla).
+        Expression<Func<Expediente, bool>> vencido = x => x.EnviosCobro.Any(envio =>
+            envio.Activo
+            && envio.FechaRetiro == null
+            && envio.FechaAnulacion == null
+            && envio.AgendaGeneracionRegla.EntradaAgenda.Estado != EstadoEntradaAgenda.Completada
+            && envio.AgendaGeneracionRegla.EntradaAgenda.Estado != EstadoEntradaAgenda.Cancelada
+            && (envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
+                ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
+                ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio)
+                < fechaActual
+        );
+
+        return seguimientoVencido switch
+        {
+            true => query.Where(vencido),
+            // No vencidos: abiertos sin vencer y también los cerrados, retirados y anulados.
+            false => query.Where(Negar(vencido)),
+            null => query,
+        };
+    }
+
+    private static Expression<Func<T, bool>> Negar<T>(Expression<Func<T, bool>> condicion) =>
+        Expression.Lambda<Func<T, bool>>(Expression.Not(condicion.Body), condicion.Parameters);
 
     public Task<ITransaccion> IniciarVinculoCasoAsync(
         long casoId,
@@ -269,50 +352,6 @@ public sealed class ExpedienteRepository : IExpedienteRepository
     public void DescartarCambios()
     {
         _dbContext.ChangeTracker.Clear();
-    }
-
-    private IQueryable<Expediente> ConstruirConsultaCobro(
-        string? busqueda,
-        bool soloActivos,
-        bool? seguimientoVencido,
-        bool incluirRetirados,
-        DateOnly fechaActual
-    )
-    {
-        // Un judicial tiene un solo envío activo: este filtro y el de vencimiento
-        // se aplican sobre el mismo envío.
-        var query = ConstruirConsulta(null, null, busqueda, soloActivos)
-            .Where(x => x.EnviosCobro.Any(envio =>
-                envio.Activo && (incluirRetirados || envio.FechaRetiro == null)
-            ));
-
-        return seguimientoVencido switch
-        {
-            // Mismo criterio que Agenda: vencido = entrada abierta con fecha pasada.
-            // La fecha es la misma que CriteriosAgenda.FechaDeRegla.
-            true => query.Where(x => x.EnviosCobro.Any(envio =>
-                envio.Activo
-                && envio.AgendaGeneracionRegla.EntradaAgenda.Estado != EstadoEntradaAgenda.Completada
-                && envio.AgendaGeneracionRegla.EntradaAgenda.Estado != EstadoEntradaAgenda.Cancelada
-                && (envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
-                    ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
-                    ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio)
-                    < fechaActual
-            )),
-            // No vencidos: abiertos sin vencer y también los cerrados.
-            false => query.Where(x => x.EnviosCobro.Any(envio =>
-                envio.Activo
-                && (
-                    envio.AgendaGeneracionRegla.EntradaAgenda.Estado == EstadoEntradaAgenda.Completada
-                    || envio.AgendaGeneracionRegla.EntradaAgenda.Estado == EstadoEntradaAgenda.Cancelada
-                    || (envio.AgendaGeneracionRegla.EntradaAgenda.FechaVencimiento
-                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaFin
-                        ?? envio.AgendaGeneracionRegla.EntradaAgenda.FechaInicio)
-                        >= fechaActual
-                )
-            )),
-            null => query,
-        };
     }
 
     private IQueryable<Expediente> ConstruirConsulta(

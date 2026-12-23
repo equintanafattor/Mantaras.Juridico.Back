@@ -1,0 +1,14 @@
+ envio | judicial | caso | caso_vinculado | plazo_cant_nulo | plazo_tipo_nulo | clave_nula | sin_anulacion 
+-------+----------+------+----------------+-----------------+-----------------+------------+---------------
+     1 |       10 |   30 | t              | t               | t               | t          | t
+     2 |        1 |    1 | t              | t               | t               | t          | t
+     3 |       22 |   26 | t              | t               | t               | t          | t
+
+ id |       Codigo       
+----+--------------------
+ 10 | SENTENCIA_JUDICIAL
+
+     t      | count 
+------------+-------
+ AGR nuevas |     0
+

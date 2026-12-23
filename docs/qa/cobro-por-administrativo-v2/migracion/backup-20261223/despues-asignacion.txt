@@ -1,0 +1,12 @@
+                     t                     | count 
+-------------------------------------------+-------
+ envio sin caso                            |     0
+ envio con caso no vinculado a su judicial |     0
+ tipos con codigo SENTENCIA_JUDICIAL       |     1
+
+ envio | caso | plazo_no_registrado 
+-------+------+---------------------
+     1 |   30 | t
+     2 |    1 | t
+     3 |   26 | t
+

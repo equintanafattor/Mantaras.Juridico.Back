@@ -1,0 +1,1 @@
+d221b44cdfe9628a32516023af8bb8a6120a41844914bdf677db375b1e437a30  volumen mantaras-restore-20261223-data (backup postgres-daily-20261223-134831), 1484 archivos; igual antes y después de la prueba (2026-12-23)

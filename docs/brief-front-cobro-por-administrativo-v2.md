@@ -12,6 +12,7 @@ Este contrato reemplaza el de cobro por judicial. **El backend y el front se des
   - Un envío `Anulado` o `Retirado` deja cerrado su seguimiento: Agenda rechaza reabrirlo o posponerlo con `Agenda.SeguimientoRetiradoDeCobro`.
 - Los envíos anteriores a la migración tienen `plazo: null`. Mostrar «Plazo no registrado».
 - La migración asigna cada envío existente al administrativo SENTENCIA JUDICIAL vinculado a su judicial (el de id menor). Si el judicial no tiene ninguno, lo asigna al administrativo vinculado de id menor. En la copia de producción quedan así: el judicial 10 en el caso 30, el judicial 1 en el caso 1 y el judicial 22 en el caso 26. Los tres están retirados.
+- La migración del commit `58aaf40` se verificó sobre copias de los backups de producción del 18/12 y del 23/12 (`postgres-daily-20261223-134831`). En las dos se conservan los datos y los envíos 1, 2 y 3 quedan en los casos 30, 1 y 26, con «Plazo no registrado». La evidencia está en [qa/cobro-por-administrativo-v2/migracion/](qa/cobro-por-administrativo-v2/migracion/README.md).
 
 ## Endpoints (todos requieren autenticación)
 

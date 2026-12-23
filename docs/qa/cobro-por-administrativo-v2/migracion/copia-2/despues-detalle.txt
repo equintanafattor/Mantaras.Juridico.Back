@@ -1,0 +1,28 @@
+        t         |   id    |                h                 
+------------------+---------+----------------------------------
+ agr              |       1 | 425a565f6c273d80fb0f8c16692c442a
+ agr              |       2 | 02b8c0833dea3a8b12349f0bfff554dd
+ agr              |       4 | f49f61d340f4d57b03e9f43c140c72a0
+ caso-judicial    |  100001 | fb0ce7c2864d45cd277575f863f6af1c
+ caso-judicial    | 1000010 | 0213e6d28fbfa6df9995dda372542b28
+ caso-judicial    | 1000030 | 7659f17e2eadc27da4a03e92bce456cb
+ caso-judicial    | 2200026 | 4cb1097d7c621078e3203300d0d369c4
+ entrada          |       1 | 6a83a117c21c26e11ab15e736bbeb3ec
+ entrada          |       4 | 8a905bf1418c1e458c720a1c56212b48
+ entrada          |       9 | f115b5f8d70eec4ab998f15e2f67391d
+ entrada-caso     |       1 | 4558a09ae2412602d33b1df002de85c2
+ entrada-caso     |       4 | e27214170bac96470576ed18bafdf0ab
+ entrada-caso     |       9 | 9ca385a27856d511836753ad2d83d6fc
+ entrada-judicial |       1 | 4558a09ae2412602d33b1df002de85c2
+ entrada-judicial |       4 | e27214170bac96470576ed18bafdf0ab
+ entrada-judicial |       9 | e0dd2d15591f2f8694996c70199e61f3
+ envio            |       1 | 5ea27a32624a8f6f7cc6f104448df28c
+ envio            |       2 | a8d8efee76d6d9e2d6c37371de67f983
+ envio            |       3 | a32c04dc6179412368bd9dfb7a8542ca
+ recordatorio     |       1 | 8cf27761ea64202803aa1ef3704277f6
+ recordatorio     |       3 | 0e8c62c34d135c2894096633c1240fa0
+ recordatorio     |       5 | b185cb7eb7faa7f079b37e6c30572572
+ recordatorio     |       6 | 30dfa78eedf56a0f6b6eea9015c6042b
+ recordatorio     |       7 | df00a44ea47c0e32c8c4feac52513fe7
+ recordatorio     |       8 | b9fa6bd862ec6610534971671b607a29
+

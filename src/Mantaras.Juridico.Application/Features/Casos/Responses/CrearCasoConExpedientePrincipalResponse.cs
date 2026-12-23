@@ -24,6 +24,9 @@ public sealed class CrearCasoConExpedientePrincipalResponse
 
     public bool? TipoExpedienteAdministrativoActivo { get; init; }
 
+    // Tipo SENTENCIA JUDICIAL (por código, no por nombre): admite envíos de cobro.
+    public bool EsSentenciaJudicial { get; init; }
+
     public string? NumeroExpediente { get; init; }
 
     public string Caratula { get; init; } = string.Empty;

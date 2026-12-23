@@ -20,20 +20,21 @@ using Mantaras.Juridico.Tests.DiasInhabiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-namespace Mantaras.Juridico.Tests.Expedientes;
+// Copia sin cambios de la prueba anterior (HEAD), contra el backend nuevo: contrato anterior de cobro.
+namespace Mantaras.Juridico.Tests.ContratoAnterior;
 
 // Retiro del seguimiento de cobro con los servicios, las transacciones y los bloqueos reales.
 // Cada operación usa su propio contexto, como cada solicitud de la API. Los datos llevan
 // una marca única y se borran al terminar.
 [Collection(ColeccionBaseAislada.Nombre)]
-public sealed class QuitarDeCobroTests : IAsyncLifetime
+public sealed class QuitarDeCobroContratoAnteriorTests : IAsyncLifetime
 {
     private static readonly TimeSpan Espera = TimeSpan.FromSeconds(20);
 
     private readonly BaseAislada _base;
     private readonly string _marca = "RETIRO " + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
-    public QuitarDeCobroTests(BaseAislada baseAislada)
+    public QuitarDeCobroContratoAnteriorTests(BaseAislada baseAislada)
     {
         _base = baseAislada;
     }

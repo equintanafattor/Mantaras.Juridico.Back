@@ -1,4 +1,5 @@
 using Mantaras.Juridico.Api.Contracts;
+using Mantaras.Juridico.Api.Middleware;
 using Mantaras.Juridico.Application.Common.Pagination;
 using Mantaras.Juridico.Application.Common.Results;
 using Mantaras.Juridico.Application.Features.Expedientes;
@@ -100,7 +101,9 @@ public sealed class ExpedientesController : ControllerBase
         return Ok(response);
     }
 
+    // Contrato anterior (una fila por judicial). Reemplazo: GET /api/cobro.
     [HttpGet("cobro")]
+    [RutaAnteriorCobro]
     [ProducesResponseType(
         typeof(PagedResponse<ExpedienteCobroResponse>),
         StatusCodes.Status200OK
@@ -118,7 +121,9 @@ public sealed class ExpedientesController : ControllerBase
         return Ok(response);
     }
 
+    // Con envioCobro es el contrato anterior de cobro. Reemplazo: POST /api/casos/{casoId}/envios-cobro.
     [HttpPut("{expedienteId:long}")]
+    [RutaAnteriorCobro(SoloConArgumento = "request")]
     [ProducesResponseType(
         typeof(ExpedienteResponse),
         StatusCodes.Status200OK
@@ -214,7 +219,9 @@ public sealed class ExpedientesController : ControllerBase
             : Ok(vinculo);
     }
 
+    // Contrato anterior. Reemplazo: POST /api/envios-cobro/{id}/anular.
     [HttpPatch("{expedienteId:long}/quitar-de-cobro")]
+    [RutaAnteriorCobro]
     [ProducesResponseType(
         typeof(EnvioCobroResponse),
         StatusCodes.Status200OK

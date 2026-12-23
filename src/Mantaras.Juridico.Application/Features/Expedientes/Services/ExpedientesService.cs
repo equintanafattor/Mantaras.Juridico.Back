@@ -5,7 +5,7 @@ using Mantaras.Juridico.Application.Common.Results;
 using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Agenda.Requests;
 using Mantaras.Juridico.Application.Features.Agenda.Services;
-using Mantaras.Juridico.Application.Features.DiasInhabiles.Responses;
+using Mantaras.Juridico.Application.Features.Cobro.Services;
 using Mantaras.Juridico.Application.Features.Expedientes.Requests;
 using Mantaras.Juridico.Application.Features.Expedientes.Responses;
 using Mantaras.Juridico.Application.Features.Juzgados.Common;
@@ -195,19 +195,44 @@ public sealed class ExpedientesService : IExpedientesService
         CancellationToken cancellationToken = default
     )
     {
-        try
+        if (request.EnvioCobro is null)
         {
             return await ActualizarUnaVezAsync(expedienteId, request, esReintento: false, cancellationToken);
         }
+
+        // Contrato anterior: el envío se registra al guardar el judicial. El bloqueo del judicial
+        // serializa los guardados con envío; el reintento cubre el índice único de la generación.
+        try
+        {
+            return await ActualizarConEnvioAsync(expedienteId, request, esReintento: false, cancellationToken);
+        }
         catch (RegistroConcurrenteException)
         {
-            // Dos guardados simultáneos del mismo envío: la base rechazó el segundo
-            // (un envío activo por judicial / clave de generación única). Se reintenta
-            // con datos frescos: si el envío ya registrado coincide, responde 200 con él;
-            // si no coincide, responde 400 EnvioCobroYaRegistrado.
             _expedienteRepository.DescartarCambios();
-            return await ActualizarUnaVezAsync(expedienteId, request, esReintento: true, cancellationToken);
+            return await ActualizarConEnvioAsync(expedienteId, request, esReintento: true, cancellationToken);
         }
+    }
+
+    private async Task<Result<ExpedienteResponse>> ActualizarConEnvioAsync(
+        long expedienteId,
+        ActualizarExpedienteRequest request,
+        bool esReintento,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var transaccion = await _expedienteRepository.IniciarRegistroCobroAsync(
+            expedienteId,
+            cancellationToken
+        );
+
+        var result = await ActualizarUnaVezAsync(expedienteId, request, esReintento, cancellationToken);
+
+        if (result.IsSuccess)
+        {
+            await transaccion.ConfirmarAsync(cancellationToken);
+        }
+
+        return result;
     }
 
     private async Task<Result<ExpedienteResponse>> ActualizarUnaVezAsync(
@@ -356,12 +381,14 @@ public sealed class ExpedientesService : IExpedientesService
         return Result<ExpedienteResponse>.Success(MapearResponse(expediente));
     }
 
+    // ---- Contrato anterior de cobro por judicial. Ver docs/cobro-rutas-anteriores.md ----
+
     public async Task<PagedResponse<ExpedienteCobroResponse>> BuscarCobroAsync(
         BuscarExpedientesCobroRequest request,
         CancellationToken cancellationToken = default
     )
     {
-        var fechaActual = ObtenerFechaActual();
+        var fechaActual = CriteriosAgenda.Hoy();
         var expedientes = await _expedienteRepository.BuscarCobroAsync(
             request.Busqueda,
             request.SoloActivos,
@@ -434,50 +461,173 @@ public sealed class ExpedientesService : IExpedientesService
             return Result<EnvioCobroResponse>.Failure(ExpedienteErrors.NoEncontrado);
         }
 
-        var envio = expediente.EnviosCobro.SingleOrDefault(x => x.Activo);
-
-        if (envio is null)
+        if (expediente.EnviosCobro.Count == 0)
         {
             return Result<EnvioCobroResponse>.Failure(ExpedienteErrors.EnvioCobroNoRegistrado);
         }
 
-        // Repetición: conserva la auditoría original y no vuelve a tocar la entrada.
-        if (!envio.FechaRetiro.HasValue)
+        // Quitar el judicial de cobro retira su único envío vigente. Con más de uno (solo posible con
+        // el circuito nuevo) no se decide por el usuario: se rechaza sin tocar nada. Sin ninguno
+        // vigente es una repetición: devuelve el envío sin tocar nada.
+        var vigentes = expediente.EnviosCobro.Where(x => x.Vigente).ToArray();
+
+        if (vigentes.Length > 1)
+        {
+            return Result<EnvioCobroResponse>.Failure(ExpedienteErrors.QuitarDeCobroVariosEnvios);
+        }
+
+        if (vigentes.Length == 1)
         {
             // PostgreSQL guarda microsegundos: así la respuesta coincide con las consultas.
             var ahora = DateTime.UtcNow;
             ahora = new DateTime(ahora.Ticks - ahora.Ticks % 10, DateTimeKind.Utc);
 
-            var entrada = envio.AgendaGeneracionRegla.EntradaAgenda;
-
-            if (CriteriosAgenda.EstaAbierta(entrada.Estado))
+            foreach (var envio in vigentes)
             {
-                var error = CambioEstadoAgenda.Aplicar(
-                    entrada,
-                    EstadoEntradaAgenda.Cancelada,
-                    retiradaDeCobro: false,
-                    ahora,
-                    _currentUser.Usuario
-                );
+                var entrada = envio.AgendaGeneracionRegla.EntradaAgenda;
 
-                if (error is not null)
+                if (CriteriosAgenda.EstaAbierta(entrada.Estado))
                 {
-                    return Result<EnvioCobroResponse>.Failure(error);
-                }
-            }
+                    var error = CambioEstadoAgenda.Aplicar(
+                        entrada,
+                        EstadoEntradaAgenda.Cancelada,
+                        retiradaDeCobro: false,
+                        ahora,
+                        _currentUser.Usuario
+                    );
 
-            envio.FechaRetiro = ahora;
-            envio.UsuarioRetiro = _currentUser.Usuario;
-            envio.FechaModificacion = ahora;
-            envio.UsuarioModificacion = _currentUser.Usuario;
+                    if (error is not null)
+                    {
+                        return Result<EnvioCobroResponse>.Failure(error);
+                    }
+                }
+
+                envio.FechaRetiro = ahora;
+                envio.UsuarioRetiro = _currentUser.Usuario;
+                envio.FechaModificacion = ahora;
+                envio.UsuarioModificacion = _currentUser.Usuario;
+            }
 
             await _expedienteRepository.GuardarCambiosAsync(cancellationToken);
             await transaccion.ConfirmarAsync(cancellationToken);
         }
 
-        return Result<EnvioCobroResponse>.Success(
-            MapearEnvioCobro(expediente, ObtenerFechaActual())!
+        return Result<EnvioCobroResponse>.Success(MapearEnvioCobro(expediente, CriteriosAgenda.Hoy())!);
+    }
+
+    // Registro por PUT con envioCobro (contrato anterior). Un judicial tiene un envío para este
+    // contrato: si ya tiene uno (vigente o no) con los mismos datos, no hace nada; con otros datos,
+    // EnvioCobroYaRegistrado. El envío nuevo se atribuye solo si el administrativo es inequívoco:
+    // el único SENTENCIA JUDICIAL vinculado o, si no hay ninguno, el único administrativo vinculado.
+    // Si no, EnvioCobroAdministrativoAmbiguo (la migración ya atribuyó los históricos).
+    private async Task<Error?> RegistrarEnvioCobroAsync(
+        Expediente expediente,
+        RegistrarEnvioCobroRequest? solicitud,
+        bool esReintento,
+        CancellationToken cancellationToken
+    )
+    {
+        if (solicitud is null)
+        {
+            return null;
+        }
+
+        var actual = EnvioDelContratoAnterior(expediente);
+
+        if (actual is not null)
+        {
+            return actual.TipoDocumento == solicitud.TipoDocumento
+                && actual.FechaEnvio == solicitud.FechaEnvio
+                    ? null
+                    : ExpedienteErrors.EnvioCobroYaRegistrado;
+        }
+
+        if (!expediente.Activo)
+        {
+            return ExpedienteErrors.EnvioCobroExpedienteInactivo;
+        }
+
+        var casos = expediente.Casos.Select(x => x.Caso).ToArray();
+
+        if (casos.Length == 0)
+        {
+            return ExpedienteErrors.EnvioCobroSinAdministrativo;
+        }
+
+        var sentencias = casos
+            .Where(x => x.TipoExpedienteAdministrativo?.Codigo == TipoExpedienteAdministrativo.CodigoSentenciaJudicial)
+            .ToArray();
+        var candidatos = sentencias.Length > 0 ? sentencias : casos;
+
+        if (candidatos.Length > 1)
+        {
+            return ExpedienteErrors.EnvioCobroAdministrativoAmbiguo;
+        }
+
+        var caso = candidatos[0];
+
+        var clave = $"cobro-judicial:{expediente.ExpedienteId}:{(int)solicitud.TipoDocumento}:{solicitud.FechaEnvio:yyyy-MM-dd}";
+        var generacionResult = await _reglasVencimientoService
+            .PrepararAplicacionPorCodigoAsync(
+                ReglaVencimiento.CodigoSeguimientoCobroJudicial,
+                new AplicarReglaVencimientoRequest
+                {
+                    FechaBase = solicitud.FechaEnvio,
+                    OrigenFechaBase = OrigenFechaBaseAgenda.ExpedienteJudicial,
+                    ExpedienteOrigenId = expediente.ExpedienteId,
+                    ClaveIdempotencia = clave,
+                    CasoIds = expediente.Casos.Select(x => x.CasoId).ToArray(),
+                },
+                cancellationToken: cancellationToken
+            );
+
+        if (generacionResult.IsFailure)
+        {
+            return generacionResult.Errors.First();
+        }
+
+        var generacion = generacionResult.Value!;
+
+        // Una generación persistida con la misma clave pertenece a otro envío: en el primer
+        // intento se trata como concurrencia y se relee; en el reintento ya es un error real.
+        if (generacion.AgendaGeneracionReglaId != 0)
+        {
+            if (!esReintento)
+            {
+                throw new RegistroConcurrenteException("cobro-judicial:generacion-existente", null);
+            }
+
+            return ExpedienteErrors.SeguimientoCobroYaGenerado;
+        }
+
+        // El plazo es el de la regla al registrar: queda guardado como los envíos nuevos.
+        var regla = generacion.ReglaVencimiento;
+        var plazoConocido = regla.CantidadDias is >= 1 and <= 3650;
+
+        expediente.EnviosCobro.Add(
+            new EnvioCobroExpediente
+            {
+                ExpedienteId = expediente.ExpedienteId,
+                Expediente = expediente,
+                CasoId = caso.CasoId,
+                Caso = caso,
+                TipoDocumento = solicitud.TipoDocumento,
+                FechaEnvio = solicitud.FechaEnvio,
+                PlazoCantidad = plazoConocido ? regla.CantidadDias : null,
+                PlazoTipoDias = !plazoConocido
+                    ? null
+                    : regla.TipoComputo == TipoComputoPlazo.DiasCorridos
+                        ? TipoDiasPlazoCobro.Corridos
+                        : TipoDiasPlazoCobro.Judiciales,
+                ClaveSolicitud = clave,
+                AgendaGeneracionRegla = generacion,
+                FechaCreacion = DateTime.UtcNow,
+                UsuarioCreacion = _currentUser.Usuario,
+                Activo = true,
+            }
         );
+
+        return null;
     }
 
     public async Task<Result<VinculoCasoExpedienteResponse>> VincularCasoAsync(
@@ -685,150 +835,25 @@ public sealed class ExpedientesService : IExpedientesService
         return Result<bool>.Success(true);
     }
 
-    private async Task<Error?> RegistrarEnvioCobroAsync(
-        Expediente expediente,
-        RegistrarEnvioCobroRequest? solicitud,
-        bool esReintento,
-        CancellationToken cancellationToken
-    )
+    // envioCobro del contrato anterior (un solo envío por judicial). La lista completa está en
+    // EnviosCobro del detalle.
+    private static EnvioCobroExpediente? EnvioDelContratoAnterior(Expediente expediente)
     {
-        if (solicitud is null)
-        {
-            return null;
-        }
-
-        var envioActivo = expediente.EnviosCobro.SingleOrDefault(x => x.Activo);
-
-        if (envioActivo is not null)
-        {
-            return envioActivo.TipoDocumento == solicitud.TipoDocumento
-                && envioActivo.FechaEnvio == solicitud.FechaEnvio
-                    ? null
-                    : ExpedienteErrors.EnvioCobroYaRegistrado;
-        }
-
-        if (!expediente.Activo)
-        {
-            return ExpedienteErrors.EnvioCobroExpedienteInactivo;
-        }
-
-        var generacionResult = await _reglasVencimientoService
-            .PrepararAplicacionPorCodigoAsync(
-                ReglaVencimiento.CodigoSeguimientoCobroJudicial,
-                new AplicarReglaVencimientoRequest
-                {
-                    FechaBase = solicitud.FechaEnvio,
-                    OrigenFechaBase = OrigenFechaBaseAgenda.ExpedienteJudicial,
-                    ExpedienteOrigenId = expediente.ExpedienteId,
-                    ClaveIdempotencia = ConstruirClaveSeguimientoCobro(
-                        expediente.ExpedienteId,
-                        solicitud
-                    ),
-                    CasoIds = expediente.Casos.Select(x => x.CasoId).ToArray(),
-                },
-                cancellationToken
-            );
-
-        if (generacionResult.IsFailure)
-        {
-            return generacionResult.Errors.First();
-        }
-
-        var generacion = generacionResult.Value!;
-
-        // Una generación ya persistida con la misma clave pertenece a otro envío.
-        // Si aparece en el primer intento, lo más probable es que una solicitud
-        // simultánea la haya registrado después de leer el judicial: se reintenta
-        // con datos frescos (ver ActualizarAsync). En el reintento ya es un error real.
-        if (generacion.AgendaGeneracionReglaId != 0)
-        {
-            if (!esReintento)
-            {
-                throw new RegistroConcurrenteException(
-                    "cobro-judicial:generacion-existente",
-                    null
-                );
-            }
-
-            return ExpedienteErrors.SeguimientoCobroYaGenerado;
-        }
-
-        expediente.EnviosCobro.Add(
-            new EnvioCobroExpediente
-            {
-                ExpedienteId = expediente.ExpedienteId,
-                Expediente = expediente,
-                TipoDocumento = solicitud.TipoDocumento,
-                FechaEnvio = solicitud.FechaEnvio,
-                AgendaGeneracionRegla = generacion,
-                FechaCreacion = DateTime.UtcNow,
-                UsuarioCreacion = _currentUser.Usuario,
-                Activo = true,
-            }
-        );
-
-        return null;
+        // El vigente más reciente; si no hay, el último que dejó de estar vigente (retirado o anulado),
+        // para que después de quitar de cobro se vea el envío recién retirado.
+        var envios = EnvioCobroMapper.Ordenar(expediente.EnviosCobro.Where(x => x.Activo)).ToArray();
+        return envios.FirstOrDefault(x => x.Vigente)
+            ?? envios.OrderByDescending(x => x.FechaRetiro ?? x.FechaAnulacion).FirstOrDefault();
     }
 
-    private static string ConstruirClaveSeguimientoCobro(
-        long expedienteId,
-        RegistrarEnvioCobroRequest solicitud
-    ) =>
-        $"cobro-judicial:{expedienteId}:{(int)solicitud.TipoDocumento}:{solicitud.FechaEnvio:yyyy-MM-dd}";
+    private static EnvioCobroResponse? MapearEnvioCobro(Expediente expediente, DateOnly fechaActual) =>
+        EnvioDelContratoAnterior(expediente) is { } envio
+            ? EnvioCobroMapper.MapearContratoAnterior(envio, fechaActual)
+            : null;
 
-    private static DateOnly ObtenerFechaActual()
-    {
-        return DateOnly.FromDateTime(
-            TimeZoneInfo.ConvertTimeFromUtc(
-                DateTime.UtcNow,
-                TimeZoneInfo.FindSystemTimeZoneById(
-                    EntradaAgenda.ZonaHorariaPredeterminada
-                )
-            )
-        );
-    }
-
-    private static EnvioCobroResponse? MapearEnvioCobro(
-        Expediente expediente,
-        DateOnly fechaActual
-    )
-    {
-        var envio = expediente.EnviosCobro.SingleOrDefault(x => x.Activo);
-
-        if (envio is null)
-        {
-            return null;
-        }
-
-        var generacion = envio.AgendaGeneracionRegla;
-        var fechaSeguimiento = CriteriosAgenda.FechaDeRegla(generacion.EntradaAgenda);
-        var diasParaSeguimiento = fechaSeguimiento.DayNumber - fechaActual.DayNumber;
-
-        return new EnvioCobroResponse
-        {
-            EnvioCobroExpedienteId = envio.EnvioCobroExpedienteId,
-            TipoDocumento = envio.TipoDocumento,
-            FechaEnvio = envio.FechaEnvio,
-            AgendaGeneracionReglaId = generacion.AgendaGeneracionReglaId,
-            ReglaVencimientoId = generacion.ReglaVencimientoId,
-            EntradaAgendaId = generacion.EntradaAgendaId,
-            FechaVencimiento = generacion.EntradaAgenda.FechaVencimiento,
-            FechaSeguimiento = fechaSeguimiento,
-            EstadoSeguimiento = generacion.EntradaAgenda.Estado,
-            DiasParaSeguimiento = diasParaSeguimiento,
-            // Mismo criterio que Agenda: un seguimiento Completado o Cancelado no está vencido.
-            SeguimientoVencido = CriteriosAgenda.EstaAbierta(generacion.EntradaAgenda.Estado)
-                && diasParaSeguimiento < 0,
-            Advertencias = AdvertenciaCalendarioResponse.DesdeAnios(
-                generacion.AniosSinCalendario
-            ),
-            FechaRegistro = envio.FechaCreacion,
-            UsuarioRegistro = envio.UsuarioCreacion,
-            Retirado = envio.FechaRetiro.HasValue,
-            FechaRetiro = envio.FechaRetiro,
-            UsuarioRetiro = envio.UsuarioRetiro,
-        };
-    }
+    // Mismo criterio que el listado de cobro: algún envío vigente (no anulado ni retirado).
+    private static bool EstaEnCobro(Expediente expediente) =>
+        expediente.EnviosCobro.Any(x => x.Activo && x.Vigente);
 
     private async Task<(Expediente? Padre, Error? Error)> ResolverPadreAsync(
         long? expedientePadreId,
@@ -911,7 +936,11 @@ public sealed class ExpedientesService : IExpedientesService
             FechaInicio = expediente.FechaInicio,
             EstadoLegal = expediente.EstadoLegal,
             TipoTramite = expediente.TipoTramite,
-            EnvioCobro = MapearEnvioCobro(expediente, ObtenerFechaActual()),
+            EnvioCobro = MapearEnvioCobro(expediente, CriteriosAgenda.Hoy()),
+            EnviosCobro = EnvioCobroMapper.Ordenar(expediente.EnviosCobro.Where(x => x.Activo))
+                .Select(x => EnvioCobroMapper.Mapear(x, CriteriosAgenda.Hoy()))
+                .ToArray(),
+            EnCobro = EstaEnCobro(expediente),
             ExpedientePadre = expediente.ExpedientePadre is null
                 ? null
                 : MapearRelacionado(expediente.ExpedientePadre),
@@ -946,7 +975,8 @@ public sealed class ExpedientesService : IExpedientesService
             FechaInicio = expediente.FechaInicio,
             EstadoLegal = expediente.EstadoLegal,
             TipoTramite = expediente.TipoTramite,
-            EnvioCobro = MapearEnvioCobro(expediente, ObtenerFechaActual()),
+            EnvioCobro = MapearEnvioCobro(expediente, CriteriosAgenda.Hoy()),
+            EnCobro = EstaEnCobro(expediente),
             FechaCreacion = expediente.FechaCreacion,
             FechaModificacion = expediente.FechaModificacion,
             Activo = expediente.Activo,
@@ -969,6 +999,10 @@ public sealed class ExpedientesService : IExpedientesService
                 TipoBeneficioId = x.Caso.TipoBeneficioId,
                 TipoBeneficioNombre = x.Caso.TipoBeneficio?.Nombre,
                 TipoBeneficioActivo = x.Caso.TipoBeneficio?.Activo,
+                TipoExpedienteAdministrativoId = x.Caso.TipoExpedienteAdministrativoId,
+                TipoExpedienteAdministrativoNombre = x.Caso.TipoExpedienteAdministrativo?.Nombre,
+                EsSentenciaJudicial = x.Caso.TipoExpedienteAdministrativo?.Codigo
+                    == TipoExpedienteAdministrativo.CodigoSentenciaJudicial,
                 Activo = x.Caso.Activo,
             })
             .ToArray();

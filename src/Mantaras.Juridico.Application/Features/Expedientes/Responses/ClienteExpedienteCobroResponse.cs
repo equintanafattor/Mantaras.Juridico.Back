@@ -1,3 +1,5 @@
+using Mantaras.Juridico.Domain.Enums;
+
 namespace Mantaras.Juridico.Application.Features.Expedientes.Responses;
 
 // Cliente vinculado a un judicial de cobro a través de sus casos (administrativos).
@@ -20,4 +22,8 @@ public sealed class ClienteExpedienteCobroResponse
 
     // Es principal (CasoCliente.EsPrincipal) en al menos uno de los casos del judicial.
     public bool EsPrincipal { get; set; }
+
+    // Participación en el administrativo. En el listado de cobro es la del administrativo de
+    // la fila; en el resto, la del primer caso del judicial donde participa (o null).
+    public TipoParticipacionCliente? TipoParticipacion { get; set; }
 }

@@ -4,6 +4,7 @@ using FluentValidation;
 using Mantaras.Juridico.Application.Features.Agenda.Services;
 using Mantaras.Juridico.Application.Features.Casos.Services;
 using Mantaras.Juridico.Application.Features.Clientes.Services;
+using Mantaras.Juridico.Application.Features.Cobro.Services;
 using Mantaras.Juridico.Application.Features.Expedientes.Services;
 using Mantaras.Juridico.Application.Features.Familiares.Services;
 using Mantaras.Juridico.Application.Features.Observaciones.Services;
@@ -39,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<ICasosService, CasosService>();
         services.AddScoped<IHojaResumenCasoService, HojaResumenCasoService>();
         services.AddScoped<IExpedientesService, ExpedientesService>();
+        services.AddScoped<ICobroService, CobroService>();
         services.AddScoped<IPanelService, PanelService>();
         services.AddScoped<IObservacionesService, ObservacionesService>();
         services.AddScoped<IOpcionesCatalogoService, OpcionesCatalogoService>();

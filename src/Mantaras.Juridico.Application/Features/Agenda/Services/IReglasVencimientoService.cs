@@ -38,10 +38,13 @@ public interface IReglasVencimientoService
     /// Prepara la generación de la regla identificada por su código sin confirmar
     /// los cambios: el llamador guarda la generación junto con su propio registro.
     /// Si la clave de idempotencia ya fue aplicada, devuelve la generación existente.
+    /// Con plazo, la fecha se calcula con ese plazo en lugar del de la regla, y la
+    /// descripción de la entrada es la del plazo (la regla no cambia).
     /// </summary>
     Task<Result<AgendaGeneracionRegla>> PrepararAplicacionPorCodigoAsync(
         string codigoRegla,
         AplicarReglaVencimientoRequest request,
+        PlazoAplicacionRegla? plazo = null,
         CancellationToken cancellationToken = default
     );
 }

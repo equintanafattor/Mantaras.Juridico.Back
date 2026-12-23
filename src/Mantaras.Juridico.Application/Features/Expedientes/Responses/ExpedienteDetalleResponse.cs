@@ -29,7 +29,15 @@ public sealed class ExpedienteDetalleResponse
 
     public string? TipoTramite { get; set; }
 
+    // Compatibilidad: ver ExpedienteResponse.EnvioCobro.
     public EnvioCobroResponse? EnvioCobro { get; set; }
+
+    // Todos los envíos del judicial, de todos sus administrativos (ver CasoId de cada uno) y en
+    // todos los estados, del más reciente al más antiguo.
+    public IReadOnlyCollection<EnvioCobroResponse> EnviosCobro { get; set; } =
+        Array.Empty<EnvioCobroResponse>();
+
+    public bool EnCobro { get; set; }
 
     public ExpedienteRelacionadoResponse? ExpedientePadre { get; set; }
 

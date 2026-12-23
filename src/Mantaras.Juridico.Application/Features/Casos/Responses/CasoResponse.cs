@@ -26,6 +26,9 @@ public sealed class CasoResponse
 
     public bool? TipoExpedienteAdministrativoActivo { get; set; }
 
+    // Tipo SENTENCIA JUDICIAL (por código, no por nombre): admite envíos de cobro.
+    public bool EsSentenciaJudicial { get; set; }
+
     public IReadOnlyCollection<CasoClienteResponse> Clientes { get; set; } =
         Array.Empty<CasoClienteResponse>();
 

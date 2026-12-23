@@ -37,6 +37,15 @@ public interface IExpedienteRepository
         CancellationToken cancellationToken = default
     );
 
+    // Abre una transacción y bloquea el administrativo: los vínculos simultáneos
+    // con el mismo administrativo se ordenan. Hay que leer los datos después.
+    Task<ITransaccion> IniciarVinculoCasoAsync(
+        long casoId,
+        CancellationToken cancellationToken = default
+    );
+
+    // ---- Contrato anterior de cobro por judicial ----
+
     Task<IReadOnlyCollection<Expediente>> BuscarCobroAsync(
         string? busqueda,
         bool soloActivos,
@@ -57,21 +66,20 @@ public interface IExpedienteRepository
         CancellationToken cancellationToken = default
     );
 
-    // Abre una transacción y bloquea, en este orden, el envío de cobro activo del judicial
-    // y su entrada de Agenda. Hay que leer el judicial después de llamar a este método.
+    // Abre una transacción y bloquea el judicial. Serializa los registros de envío por PUT.
+    Task<ITransaccion> IniciarRegistroCobroAsync(
+        long expedienteId,
+        CancellationToken cancellationToken = default
+    );
+
+    // Abre una transacción y bloquea, en este orden, los envíos de cobro vigentes del judicial
+    // y sus entradas de Agenda. Hay que leer el judicial después de llamar a este método.
     Task<ITransaccion> IniciarRetiroCobroAsync(
         long expedienteId,
         CancellationToken cancellationToken = default
     );
 
-    // Abre una transacción y bloquea el administrativo: los vínculos simultáneos
-    // con el mismo administrativo se ordenan. Hay que leer los datos después.
-    Task<ITransaccion> IniciarVinculoCasoAsync(
-        long casoId,
-        CancellationToken cancellationToken = default
-    );
-
-    // Lanza RegistroConcurrenteException si un índice único del seguimiento de cobro rechaza el guardado.
+    // Lanza RegistroConcurrenteException si un índice único rechaza el guardado.
     Task GuardarCambiosAsync(
         CancellationToken cancellationToken = default
     );

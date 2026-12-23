@@ -3,12 +3,12 @@ using Mantaras.Juridico.Application.Features.Agenda;
 using Mantaras.Juridico.Application.Features.Agenda.Requests;
 using Mantaras.Juridico.Application.Features.Agenda.Responses;
 using Mantaras.Juridico.Application.Features.Agenda.Services;
-using Mantaras.Juridico.Application.Features.Expedientes.Requests;
-using Mantaras.Juridico.Application.Features.Expedientes.Services;
+using Mantaras.Juridico.Application.Features.Cobro.Requests;
 using Mantaras.Juridico.Domain.Entities;
 using Mantaras.Juridico.Domain.Enums;
 using Mantaras.Juridico.Infrastructure.Persistence;
 using Mantaras.Juridico.Infrastructure.Persistence.Repositories;
+using Mantaras.Juridico.Tests.Cobro;
 using Mantaras.Juridico.Tests.DiasInhabiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -31,7 +31,6 @@ public sealed class OrigenAvisosTests : IAsyncLifetime
     private AgendaService _agenda = null!;
     private RecordatoriosAgendaService _recordatorios = null!;
     private ReglasVencimientoService _reglas = null!;
-    private ExpedientesService _expedientes = null!;
 
     private TipoEntradaAgenda _categoria = null!;
     private ReglaVencimiento _regla = null!;
@@ -56,9 +55,6 @@ public sealed class OrigenAvisosTests : IAsyncLifetime
         _agenda = new AgendaService(agendaRepo, usuario, new AgendaOptions());
         _recordatorios = new RecordatoriosAgendaService(agendaRepo, new RecordatoriosAgendaRepository(_db), usuario);
         _reglas = new ReglasVencimientoService(agendaRepo, usuario);
-        _expedientes = new ExpedientesService(
-            new ExpedienteRepository(_db), new CasoRepository(_db), new JuzgadoRepository(_db), _reglas, usuario
-        );
 
         var ahora = DateTime.UtcNow;
         _categoria = new TipoEntradaAgenda { Nombre = $"{_marca} CATEGORIA", FechaCreacion = ahora, UsuarioCreacion = "test", Activo = true };
@@ -217,7 +213,14 @@ public sealed class OrigenAvisosTests : IAsyncLifetime
         if (!reglaCobro.RecordatoriosPredeterminados.Any(x => x.Activo))
             reglaCobro.RecordatoriosPredeterminados.Add(PredeterminadoRegla(BaseCalculoRecordatorioAgenda.Vencimiento, 0));
 
-        var caso = new Caso { Titulo = $"{_marca} caso", FaseInterna = "PRUEBA", FechaCreacion = DateTime.UtcNow, Activo = true };
+        var caso = new Caso
+        {
+            Titulo = $"{_marca} caso", FaseInterna = "PRUEBA", FechaCreacion = DateTime.UtcNow, Activo = true,
+            TipoExpedienteAdministrativoId = await _db.TiposExpedienteAdministrativo
+                .Where(x => x.Codigo == TipoExpedienteAdministrativo.CodigoSentenciaJudicial)
+                .Select(x => x.TipoExpedienteAdministrativoId)
+                .SingleAsync(),
+        };
         var expediente = new Expediente
         {
             Caratula = $"{_marca} cobro", TipoExpediente = TipoExpediente.Principal, Activo = true,
@@ -228,10 +231,10 @@ public sealed class OrigenAvisosTests : IAsyncLifetime
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
 
-        var result = await _expedientes.ActualizarAsync(expediente.ExpedienteId, new ActualizarExpedienteRequest
+        var result = await Cobros.Servicio(_db, "test").RegistrarEnvioAsync(caso.CasoId, new RegistrarEnvioCobroAdministrativoRequest
         {
-            CasoIds = new[] { caso.CasoId }, TipoExpediente = TipoExpediente.Principal, Caratula = expediente.Caratula,
-            EnvioCobro = new RegistrarEnvioCobroRequest { TipoDocumento = TipoDocumentoCobro.Cedula, FechaEnvio = Hoy },
+            ExpedienteId = expediente.ExpedienteId, TipoDocumento = TipoDocumentoCobro.Cedula, FechaEnvio = Hoy,
+            PlazoCantidad = 120, TipoDias = TipoDiasPlazoCobro.Judiciales, ClaveSolicitud = _marca,
         });
         Assert.True(result.IsSuccess, string.Join(", ", result.Errors.Select(x => x.Code)));
 

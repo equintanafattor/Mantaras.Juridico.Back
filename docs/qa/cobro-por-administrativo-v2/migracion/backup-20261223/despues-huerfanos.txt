@@ -1,0 +1,13 @@
+             t             | count 
+---------------------------+-------
+ aviso sin entrada         |     0
+ caso con tipo inexistente |     0
+ caso-cliente huerfano     |     0
+ caso-judicial huerfano    |     0
+ entrada-caso huerfano     |     0
+ entrada-cliente huerfano  |     0
+ entrada-judicial huerfano |     0
+ envio sin judicial        |     0
+ envio sin seguimiento     |     0
+ seguimiento sin entrada   |     0
+
